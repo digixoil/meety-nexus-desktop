@@ -1,0 +1,16 @@
+# Third-party notices
+
+The program is under the [MIT licence](LICENSE). It ships these parts of others:
+
+| Part                                                                                        | Licence                                                                                                                                         |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Electron](https://www.electronjs.org) 45, with Chromium and Node.js                        | MIT; Chromium and Node.js under their own licences, listed in the `LICENSES.chromium.html` that Electron ships and that installers have to keep |
+| [React](https://react.dev) and React DOM                                                    | MIT                                                                                                                                             |
+| `@meety-labs/nexus-client`, from [meety-nexus](https://github.com/russlank/meety-nexus)     | MIT                                                                                                                                             |
+| `@meety-labs/ui`, from [meety-nexus-ui](https://github.com/russlank/meety-nexus-ui)         | MIT                                                                                                                                             |
+| [Lucide](https://lucide.dev) icons (`lucide-react`)                                         | ISC                                                                                                                                             |
+| [uqr](https://github.com/unjs/uqr) (QR codes)                                               | MIT                                                                                                                                             |
+| [Manrope](https://github.com/sharanda/manrope) font, through `@fontsource-variable/manrope` | SIL Open Font License 1.1                                                                                                                       |
+
+Used only for development and never shipped: TypeScript, Vite, Vitest, Testing Library, jsdom,
+ESLint, Prettier.

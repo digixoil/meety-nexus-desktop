@@ -1,0 +1,48 @@
+# Architecture
+
+The program shows the communication client of a Meety Nexus server in a window of its own. The
+client itself, its logic and its views, comes from the package `@meety-labs/nexus-client`, the same
+code as the web client of the server. This program adds what only a desktop program can do, and keeps
+the device's sign-in out of the window.
+
+## Parts
+
+| Part         | Folder          | Runs in            | May use                                     |
+| ------------ | --------------- | ------------------ | ------------------------------------------- |
+| Main process | `src/main/`     | Node.js, Electron  | Node, Electron, `src/shared/`               |
+| Bridge       | `src/preload/`  | sandboxed preload  | `electron` only                             |
+| Window       | `src/renderer/` | sandboxed Chromium | React, the client package, `window.desktop` |
+| Shared       | `src/shared/`   | both               | nothing but itself                          |
+
+ESLint enforces the column "May use".
+
+## The window
+
+- Sandboxed, context isolation on, no Node, no webviews, no other windows, no navigation away from
+  its own pages, no downloads. Developer tools only in unpacked builds.
+- Its pages come from the program itself at `nexus-app://app/`, never from a server, under the same
+  Content Security Policy as the web client of Nexus.
+- It reaches the server only at `nexus-app://app/api/v1/…`. The main process (`gateway.ts`) passes
+  on the routes of the Client API, with limits on size, number and time, and adds the token.
+- `window.desktop` offers: the state (server, versions), choosing or forgetting a server, and a
+  notice when the computer wakes up.
+
+## Sign-in
+
+- A device signs in with a one-time code, as on the web. The server's answer carries the device's
+  token; the main process keeps it and gives the window the answer without it.
+- The token is encrypted by the system's store for secrets (Keychain, DPAPI, a desktop keyring
+  through Electron's `safeStorage`). A plain-text store does not count: without a protected store
+  the sign-in lasts only until the program ends.
+- The profile file (`profile.json` in the program's data folder) holds the server and the encrypted
+  token, and is replaced as a whole on each change.
+- When the server answers that the device is unknown, or the device signs out, the token is
+  forgotten. Each change ends all requests and streams of the sign-in before.
+
+## Checks
+
+- Unit tests (`test/`): addresses, profile, gateway, the own pages, the bridge.
+- The smoke (`scripts/smoke.mjs`, `src/main/smoke.ts`) starts the built program with a profile of
+  its own and checks from inside: the page has loaded, Node is out of reach, the bridge has exactly
+  its functions, the policy has blocked nothing, the API goes through the gateway, other addresses
+  are blocked. The smoke mode works only in unpacked builds.

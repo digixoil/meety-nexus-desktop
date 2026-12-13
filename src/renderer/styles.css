@@ -1,0 +1,7 @@
+/* Only what the program adds to the views of Nexus: the first step, before a server is known. */
+.desktop-start {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+}

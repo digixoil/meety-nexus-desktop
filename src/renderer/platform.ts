@@ -1,0 +1,53 @@
+import type { Platform } from '@meety-labs/nexus-client/core';
+import { BrowserNotifications, BrowserSound } from '@meety-labs/nexus-client/browser';
+import type { DesktopBridge } from '../shared/bridge';
+
+/** The place the communication client runs in: one window of the program. Meetings open in the
+ * browser later, through the main process; until then nothing opens here. */
+export function desktopPlatform(bridge: DesktopBridge, deviceName: string) {
+  let offered: string | null = null;
+  const codeListeners = new Set<(code: string) => void>();
+
+  const platform: Platform = {
+    deviceName,
+    isVisible: () => document.visibilityState === 'visible',
+    onVisible: (listener) => {
+      const changed = () => {
+        if (document.visibilityState === 'visible') listener();
+      };
+      document.addEventListener('visibilitychange', changed);
+      return () => document.removeEventListener('visibilitychange', changed);
+    },
+    onOnline: (listener) => {
+      window.addEventListener('online', listener);
+      return () => window.removeEventListener('online', listener);
+    },
+    onWake: (listener) => bridge.onWake(listener),
+    becomesMeeting: false,
+    openMeetingPage: () => () => undefined,
+    onCode: (listener) => {
+      codeListeners.add(listener);
+      if (offered) listener(offered);
+      return () => codeListeners.delete(listener);
+    },
+    forgetCode: () => {
+      offered = null;
+    },
+    copy: (text) => navigator.clipboard.writeText(text),
+    enter: () => undefined,
+    leave: () => undefined,
+    sound: new BrowserSound(),
+    notifications: new BrowserNotifications(),
+    // One window: nothing else of this program rings or shows calls.
+    alone: (_name, signal, work) => (signal.aborted ? Promise.resolve() : work()),
+    shareSilence: () => undefined,
+    onSilence: () => () => undefined,
+  };
+
+  /** A code of an invitation that the person has pasted: offered to the sign-in, not used. */
+  const offerCode = (code: string) => {
+    offered = code;
+    codeListeners.forEach((listener) => listener(code));
+  };
+  return { platform, offerCode };
+}

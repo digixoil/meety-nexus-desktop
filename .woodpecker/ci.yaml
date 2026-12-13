@@ -1,0 +1,10 @@
+# Fast gates on every push, pull request and tag: the same script as for local development.
+# Builds for Windows and Linux, the smoke and releases run on GitHub Actions.
+when:
+  - event: [push, pull_request, tag, manual]
+
+steps:
+  fast:
+    image: node:24.19.0-slim
+    commands:
+      - bash ci/gates.sh fast

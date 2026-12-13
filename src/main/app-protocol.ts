@@ -1,0 +1,66 @@
+import { readFile } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
+import { isAppAddress } from '../shared/bridge.js';
+import type { Gateway } from './gateway.js';
+
+/** The same policy as the page of a Nexus server, with `connect-src` to the own origin only: the
+ * window reaches the server through the gateway. */
+export const pagePolicy =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+  "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+
+const types: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+/** Answers requests of the window: its files from `directory`, and the Client API through the
+ * gateway. Nothing outside `directory`, no other host, no other scheme. */
+export function serveApp(directory: string, gateway: Gateway) {
+  const root = resolve(directory);
+  return async (request: Request): Promise<Response> => {
+    const url = new URL(request.url);
+    if (!isAppAddress(request.url)) {
+      return new Response(null, { status: 404 });
+    }
+    if (url.pathname.startsWith('/api/v1/')) {
+      // The API is for scripts of the page, never a page itself.
+      if (request.headers.get('sec-fetch-mode') === 'navigate') {
+        return new Response(null, { status: 403 });
+      }
+      return gateway.handle(request);
+    }
+    if (request.method !== 'GET') {
+      return new Response(null, { status: 405 });
+    }
+    let path: string;
+    try {
+      path = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
+    } catch {
+      return new Response(null, { status: 404 });
+    }
+    const file = resolve(root, `.${path}`);
+    const type = types[extname(file)];
+    if (!file.startsWith(root + sep) || !type) {
+      return new Response(null, { status: 404 });
+    }
+    try {
+      return new Response(await readFile(file), {
+        headers: {
+          'Content-Type': type,
+          'Content-Security-Policy': pagePolicy,
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'no-referrer',
+        },
+      });
+    } catch {
+      return new Response(null, { status: 404 });
+    }
+  };
+}

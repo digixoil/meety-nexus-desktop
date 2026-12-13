@@ -1,0 +1,37 @@
+# Meety Nexus Desktop
+
+The desktop client for [Meety Nexus](https://github.com/russlank/meety-nexus): calls between the
+people of a Nexus server, in a window of its own. Windows and Linux (x64) first.
+
+Not released yet. The version in development is `0.1.0-dev`.
+
+## Development
+
+Needs Node.js 24 (`.nvmrc`). The Electron binary is not downloaded at install; fetch it once:
+
+```sh
+npm ci
+npx install-electron      # checked against the sums in the electron package
+npm start                 # build, then open the program
+```
+
+| Command                | What it does                                                  |
+| ---------------------- | ------------------------------------------------------------- |
+| `npm run build`        | main process and bridge with `tsc`, the window with Vite      |
+| `npm test`             | unit tests                                                    |
+| `npm run typecheck`    | types of all parts and of the tests                           |
+| `npm run lint`         | ESLint, including what each part may import                   |
+| `npm run format:check` | Prettier                                                      |
+| `npm run smoke`        | starts the built program once; it checks itself and ends      |
+| `ci/gates.sh`          | all of it, as the pipelines run it (`fast`, `smoke`, or both) |
+
+The smoke needs a graphical session. On Linux without one, `ci/gates.sh smoke` starts Xvfb if it is
+installed; `ci/gates.sh` runs it in the Playwright image through Docker.
+
+Development builds use a packed client package from `vendor/` ([vendor/README.md](vendor/README.md)).
+
+How the program is built and kept safe: [doc/architecture.md](doc/architecture.md).
+
+## Licence
+
+[MIT](LICENSE). Third-party parts: [NOTICE.md](NOTICE.md).
