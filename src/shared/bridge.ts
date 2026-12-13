@@ -1,5 +1,5 @@
 /** What the window may ask of the main process. Nothing else crosses: no file system, no shell, no
- * addresses to open, and never the device token. */
+ * addresses to open (only meetings the server named), and never the device token. */
 
 export interface DesktopState {
   /** The selected Nexus server, or `null` before one is chosen. */
@@ -20,6 +20,10 @@ export interface DesktopBridge {
   selectServer(text: string): Promise<SelectServerResult>;
   /** Back to choosing a server. Only while signed out. */
   forgetServer(): Promise<void>;
+  /** The person has just called or accepted: open the meeting when the server names it. */
+  expectMeeting(): void;
+  /** The call or accept has failed. */
+  cancelMeeting(): void;
   /** The computer has slept. Returns what stops listening. */
   onWake(listener: () => void): () => void;
 }
@@ -29,6 +33,8 @@ export const channels = {
   state: 'desktop:state',
   selectServer: 'desktop:select-server',
   forgetServer: 'desktop:forget-server',
+  expectMeeting: 'desktop:expect-meeting',
+  cancelMeeting: 'desktop:cancel-meeting',
   wake: 'desktop:wake',
 } as const;
 

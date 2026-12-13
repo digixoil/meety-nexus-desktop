@@ -10,6 +10,7 @@ import {
   protocol,
   safeStorage,
   session,
+  shell,
   type IpcMainInvokeEvent,
 } from 'electron';
 import { readServerAddress } from '../shared/addresses.js';
@@ -22,9 +23,10 @@ import {
   type SelectServerResult,
 } from '../shared/bridge.js';
 import { serveApp } from './app-protocol.js';
-import { Gateway } from './gateway.js';
+import { defaultLimits, Gateway } from './gateway.js';
+import { Meetings } from './meetings.js';
 import { Profile, type Vault } from './profile.js';
-import { runSmoke, smokeProfile } from './smoke.js';
+import { runSmoke, smokeProfile, smokeServer } from './smoke.js';
 import { createMainWindow, protectSession } from './window.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -92,7 +94,17 @@ async function start() {
   if (problem) {
     console.warn(`Profile: ${problem}.`);
   }
-  const gateway = new Gateway(profile, (input, init) => net.fetch(String(input), init));
+  // In the smoke nothing opens; the smoke looks at what would have.
+  const opened: string[] = [];
+  const meetings = new Meetings((link) =>
+    smoke ? opened.push(link) : void shell.openExternal(link),
+  );
+  const gateway = new Gateway(
+    profile,
+    (input, init) => net.fetch(String(input), init),
+    defaultLimits,
+    meetings,
+  );
   const own = session.defaultSession;
   protectSession(own);
   own.protocol.handle(appScheme, serveApp(join(build, 'renderer'), gateway));
@@ -139,15 +151,21 @@ async function start() {
     if (profile.token !== null) throw new Error('Sign out first.');
     await profile.forgetAll();
   });
+  handle(channels.expectMeeting, async () => meetings.expect());
+  handle(channels.cancelMeeting, async () => meetings.cancel());
   powerMonitor.on('resume', () => window?.webContents.send(channels.wake));
 
   window = createMainWindow({
     preload: join(build, 'preload', 'index.cjs'),
     devTools: !app.isPackaged,
+    openLink: (address) => {
+      if (!meetings.request(address)) console.warn('Refused to open an address of the window.');
+    },
   });
   window.on('closed', () => (window = null));
   await window.loadURL(`${appOrigin}/`);
   if (smoke) {
-    app.exit(await runSmoke(window));
+    const fixture = smokeServer();
+    app.exit(await runSmoke(window, fixture && { ...fixture, opened: () => opened }));
   }
 }

@@ -5,3 +5,14 @@
   place-items: center;
   padding: 24px;
 }
+
+/* While signed out: the server and the way to another one. */
+.desktop-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  font-size: 0.875rem;
+}

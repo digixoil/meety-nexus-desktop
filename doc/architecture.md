@@ -24,8 +24,21 @@ ESLint enforces the column "May use".
   Content Security Policy as the web client of Nexus.
 - It reaches the server only at `nexus-app://app/api/v1/…`. The main process (`gateway.ts`) passes
   on the routes of the Client API, with limits on size, number and time, and adds the token.
-- `window.desktop` offers: the state (server, versions), choosing or forgetting a server, and a
-  notice when the computer wakes up.
+- `window.desktop` offers: the state (server, versions), choosing or forgetting a server, the
+  wish to open the next meeting, and a notice when the computer wakes up.
+
+## Meetings
+
+Meetings open in the browser of the system, never in the program's window.
+
+- The gateway passes the server's answer to a request to join (`POST /calls/{id}/join`) on to the
+  window, and the main process remembers its link until the sign-in changes.
+- After the person has called or accepted on this device, the main process opens the meeting by
+  itself as soon as its link is known (within three minutes). Otherwise, for example after a
+  restart during a call, it opens only when the person chooses "Open meeting".
+- The window can ask to open an address, but only remembered meeting links open: HTTPS, or HTTP on
+  the own machine for development, without a user name or password.
+- Links are secrets: they are never written to the profile or the log.
 
 ## Sign-in
 
@@ -33,7 +46,8 @@ ESLint enforces the column "May use".
   token; the main process keeps it and gives the window the answer without it.
 - The token is encrypted by the system's store for secrets (Keychain, DPAPI, a desktop keyring
   through Electron's `safeStorage`). A plain-text store does not count: without a protected store
-  the sign-in lasts only until the program ends.
+  the sign-in lasts only until the program ends. While signed out, a bar names the server, says
+  so, and offers another server.
 - The profile file (`profile.json` in the program's data folder) holds the server and the encrypted
   token, and is replaced as a whole on each change.
 - When the server answers that the device is unknown, or the device signs out, the token is
@@ -41,8 +55,11 @@ ESLint enforces the column "May use".
 
 ## Checks
 
-- Unit tests (`test/`): addresses, profile, gateway, the own pages, the bridge.
+- Unit tests (`test/`): addresses, profile, gateway, meetings, the own pages, the bridge.
 - The smoke (`scripts/smoke.mjs`, `src/main/smoke.ts`) starts the built program with a profile of
   its own and checks from inside: the page has loaded, Node is out of reach, the bridge has exactly
   its functions, the policy has blocked nothing, the API goes through the gateway, other addresses
-  are blocked. The smoke mode works only in unpacked builds.
+  are blocked. Then, against a stand-in for Nexus (`scripts/fake-nexus.mjs`), it chooses the
+  server, signs in with a code, calls, and checks that the meeting has been handed to the browser
+  once and that the policy has blocked nothing. In the smoke nothing really opens. The smoke mode
+  works only in unpacked builds.

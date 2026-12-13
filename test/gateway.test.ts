@@ -208,6 +208,23 @@ describe('the gateway', () => {
     expect(response.status).toBe(503);
   });
 
+  it('tells the meetings the link that the server gave for joining', async () => {
+    await profile.signedIn(token);
+    const learned: unknown[] = [];
+    const joining = new Gateway(profile, fetcher, defaultLimits, {
+      learned: (link, lifetime) => learned.push([link, lifetime.aborted]),
+    });
+    answer = () => json({ url: 'https://meet.example.com/r/abc' });
+    const response = await joining.handle(
+      new Request(`${app}/calls/${id}/join`, { method: 'POST' }),
+    );
+    expect(await response.json()).toEqual({ url: 'https://meet.example.com/r/abc' });
+    expect(learned).toEqual([['https://meet.example.com/r/abc', false]]);
+    answer = () => json({ type: 'urn:meety-nexus:call-not-ready' }, 409);
+    await joining.handle(new Request(`${app}/calls/${id}/join`, { method: 'POST' }));
+    expect(learned).toHaveLength(1);
+  });
+
   it('relays a stream until the sign-in ends, and counts streams', async () => {
     await profile.signedIn(token);
     let push!: ReadableStreamDefaultController<Uint8Array>;

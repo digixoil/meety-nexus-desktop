@@ -17,7 +17,16 @@ export function protectSession(session: Session) {
   session.on('will-download', (event) => event.preventDefault());
 }
 
-export function createMainWindow({ preload, devTools }: { preload: string; devTools: boolean }) {
+/** `openLink`: the window asks to open an address elsewhere; only known meetings open. */
+export function createMainWindow({
+  preload,
+  devTools,
+  openLink,
+}: {
+  preload: string;
+  devTools: boolean;
+  openLink: (address: string) => void;
+}) {
   const window = new BrowserWindow({
     width: 1100,
     height: 760,
@@ -42,13 +51,19 @@ export function createMainWindow({ preload, devTools }: { preload: string; devTo
   });
   const contents = window.webContents;
   contents.on('will-navigate', (event, address) => {
-    if (!isAppAddress(address)) event.preventDefault();
+    if (!isAppAddress(address)) {
+      event.preventDefault();
+      openLink(address);
+    }
   });
   contents.on('will-redirect', (event, address) => {
     if (!isAppAddress(address)) event.preventDefault();
   });
   contents.on('will-attach-webview', (event) => event.preventDefault());
-  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.setWindowOpenHandler(({ url }) => {
+    openLink(url);
+    return { action: 'deny' };
+  });
   window.once('ready-to-show', () => window.show());
   return window;
 }

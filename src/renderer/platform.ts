@@ -3,7 +3,7 @@ import { BrowserNotifications, BrowserSound } from '@meety-labs/nexus-client/bro
 import type { DesktopBridge } from '../shared/bridge';
 
 /** The place the communication client runs in: one window of the program. Meetings open in the
- * browser later, through the main process; until then nothing opens here. */
+ * browser of the system, through the main process. */
 export function desktopPlatform(bridge: DesktopBridge, deviceName: string) {
   let offered: string | null = null;
   const codeListeners = new Set<(code: string) => void>();
@@ -24,7 +24,11 @@ export function desktopPlatform(bridge: DesktopBridge, deviceName: string) {
     },
     onWake: (listener) => bridge.onWake(listener),
     becomesMeeting: false,
-    openMeetingPage: () => () => undefined,
+    // No page opens here: the main process opens the meeting when the server names it.
+    openMeetingPage: () => {
+      bridge.expectMeeting();
+      return () => bridge.cancelMeeting();
+    },
     onCode: (listener) => {
       codeListeners.add(listener);
       if (offered) listener(offered);

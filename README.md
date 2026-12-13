@@ -15,15 +15,15 @@ npx install-electron      # checked against the sums in the electron package
 npm start                 # build, then open the program
 ```
 
-| Command                | What it does                                                  |
-| ---------------------- | ------------------------------------------------------------- |
-| `npm run build`        | main process and bridge with `tsc`, the window with Vite      |
-| `npm test`             | unit tests                                                    |
-| `npm run typecheck`    | types of all parts and of the tests                           |
-| `npm run lint`         | ESLint, including what each part may import                   |
-| `npm run format:check` | Prettier                                                      |
-| `npm run smoke`        | starts the built program once; it checks itself and ends      |
-| `ci/gates.sh`          | all of it, as the pipelines run it (`fast`, `smoke`, or both) |
+| Command                | What it does                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------- |
+| `npm run build`        | main process and bridge with `tsc`, the window with Vite                                          |
+| `npm test`             | unit tests                                                                                        |
+| `npm run typecheck`    | types of all parts and of the tests                                                               |
+| `npm run lint`         | ESLint, including what each part may import                                                       |
+| `npm run format:check` | Prettier                                                                                          |
+| `npm run smoke`        | starts the built program against a stand-in for Nexus; it signs in, calls, checks itself and ends |
+| `ci/gates.sh`          | all of it, as the pipelines run it (`fast`, `smoke`, or both)                                     |
 
 The smoke needs a graphical session. On Linux without one, `ci/gates.sh smoke` starts Xvfb if it is
 installed; `ci/gates.sh` runs it in the Playwright image through Docker.

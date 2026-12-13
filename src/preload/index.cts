@@ -10,6 +10,8 @@ const channels = {
   state: 'desktop:state',
   selectServer: 'desktop:select-server',
   forgetServer: 'desktop:forget-server',
+  expectMeeting: 'desktop:expect-meeting',
+  cancelMeeting: 'desktop:cancel-meeting',
   wake: 'desktop:wake',
 } as const;
 
@@ -17,6 +19,8 @@ const bridge: DesktopBridge = {
   state: () => ipcRenderer.invoke(channels.state),
   selectServer: (text) => ipcRenderer.invoke(channels.selectServer, String(text)),
   forgetServer: () => ipcRenderer.invoke(channels.forgetServer),
+  expectMeeting: () => void ipcRenderer.invoke(channels.expectMeeting),
+  cancelMeeting: () => void ipcRenderer.invoke(channels.cancelMeeting),
   onWake: (listener) => {
     const wake = () => listener();
     ipcRenderer.on(channels.wake, wake);

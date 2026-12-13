@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Button, ErrorMessage, TextField } from '@meety-labs/ui';
 import { Api, Client } from '@meety-labs/nexus-client/core';
 import { App } from '@meety-labs/nexus-client/views';
@@ -36,17 +36,30 @@ export function Desktop({ bridge }: { bridge: DesktopBridge }) {
       />
     );
   }
-  return <Connected key={state.server} bridge={bridge} state={state} code={code} />;
+  return (
+    <Connected
+      key={state.server}
+      bridge={bridge}
+      state={state}
+      code={code}
+      onServerForgotten={() => {
+        setCode(null);
+        setState({ ...state, server: null });
+      }}
+    />
+  );
 }
 
 function Connected({
   bridge,
   state,
   code,
+  onServerForgotten,
 }: {
   bridge: DesktopBridge;
   state: DesktopState;
   code: string | null;
+  onServerForgotten: () => void;
 }) {
   // One client for one server; the gateway carries its requests there.
   const { client, offerCode } = useMemo(() => {
@@ -56,7 +69,44 @@ function Connected({
   useEffect(() => {
     if (code) offerCode(code);
   }, [code, offerCode]);
-  return <App client={client} />;
+  const { account } = useSyncExternalStore(client.subscribe, client.getState);
+  return (
+    <>
+      {account === 'signedOut' && (
+        <ServerBar bridge={bridge} state={state} onForgotten={onServerForgotten} />
+      )}
+      <App client={client} />
+    </>
+  );
+}
+
+/** While signed out: which server, and the way to another one. */
+function ServerBar({
+  bridge,
+  state,
+  onForgotten,
+}: {
+  bridge: DesktopBridge;
+  state: DesktopState;
+  onForgotten: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <aside className="desktop-bar" aria-label="Server">
+      <span>{state.server}</span>
+      {!state.savedSignIn && <span>Sign-in lasts until you quit: no keyring.</span>}
+      <Button
+        variant="secondary"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void bridge.forgetServer().then(onForgotten, () => setBusy(false));
+        }}
+      >
+        Other server
+      </Button>
+    </aside>
+  );
 }
 
 function ChooseServer({

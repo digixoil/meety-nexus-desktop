@@ -1,5 +1,6 @@
 // Starts the built program once with a profile folder of its own and lets it check itself
-// (src/main/smoke.ts). Needs a graphical session; on Linux CI, run it under xvfb-run.
+// (src/main/smoke.ts). Against a stand-in for Nexus (scripts/fake-nexus.mjs). Needs a graphical session;
+// ci/gates.sh smoke starts Xvfb on Linux without one.
 //
 // Usage: node scripts/smoke.mjs   (after npm run build)
 import { spawn } from 'node:child_process';
@@ -7,12 +8,21 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { meetingLink, smokeCode, startFakeNexus } from './fake-nexus.mjs';
 
 const electron = createRequire(import.meta.url)('electron');
 const profile = mkdtempSync(join(tmpdir(), 'nexus-desktop-smoke-'));
+const nexus = await startFakeNexus();
 const started = performance.now();
 const child = spawn(electron, ['.'], {
-  env: { ...process.env, NEXUS_DESKTOP_SMOKE: '1', NEXUS_DESKTOP_PROFILE: profile },
+  env: {
+    ...process.env,
+    NEXUS_DESKTOP_SMOKE: '1',
+    NEXUS_DESKTOP_PROFILE: profile,
+    NEXUS_DESKTOP_SMOKE_SERVER: nexus.origin,
+    NEXUS_DESKTOP_SMOKE_CODE: smokeCode,
+    NEXUS_DESKTOP_SMOKE_LINK: meetingLink,
+  },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 let output = '';
@@ -26,6 +36,7 @@ const timer = setTimeout(() => {
 }, 60_000);
 child.on('exit', (code) => {
   clearTimeout(timer);
+  nexus.close();
   rmSync(profile, { recursive: true, force: true });
   const passed = code === 0 && output.includes('smoke passed');
   console.log(

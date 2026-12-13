@@ -1,3 +1,4 @@
+import type { Meetings } from './meetings.js';
 import type { Profile } from './profile.js';
 
 /** The window reaches the Client API of the selected server only through here, at
@@ -7,12 +8,11 @@ import type { Profile } from './profile.js';
 const namespace = 'urn:meety-nexus:';
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 
-/** The routes of the Client API that the communication client uses. Joining a meeting is not
- * among them yet: the main process will open meetings itself. */
+/** The routes of the Client API that the communication client uses. */
 const routes: Record<string, RegExp> = {
   GET: new RegExp(`^/(?:me|devices|users|directory|settings|events|calls(?:/current|/${uuid})?)$`),
   POST: new RegExp(
-    `^/(?:devices(?:/codes)?|calls(?:/seen|/${uuid}/(?:ringing|accept|decline|cancel|hang-up))?)$`,
+    `^/(?:devices(?:/codes)?|calls(?:/seen|/${uuid}/(?:ringing|accept|decline|cancel|hang-up|join))?)$`,
   ),
   PATCH: new RegExp(`^/(?:settings|devices/${uuid})$`),
   PUT: new RegExp(`^/directory/${uuid}$`),
@@ -84,13 +84,20 @@ export class Gateway {
   readonly #profile: Profile;
   readonly #fetch: typeof fetch;
   readonly #limits: GatewayLimits;
+  readonly #meetings: Pick<Meetings, 'learned'> | null;
   #requests = 0;
   #streams = 0;
 
-  constructor(profile: Profile, fetcher: typeof fetch, limits: GatewayLimits = defaultLimits) {
+  constructor(
+    profile: Profile,
+    fetcher: typeof fetch,
+    limits: GatewayLimits = defaultLimits,
+    meetings: Pick<Meetings, 'learned'> | null = null,
+  ) {
     this.#profile = profile;
     this.#fetch = fetcher;
     this.#limits = limits;
+    this.#meetings = meetings;
   }
 
   async handle(request: Request): Promise<Response> {
@@ -188,6 +195,7 @@ export class Gateway {
         signIn,
         path,
         method: request.method,
+        lifetime,
       });
     } finally {
       if (stream && !streaming) this.#streams--;
@@ -199,7 +207,12 @@ export class Gateway {
   async #answer(
     upstream: Response,
     text: string | null,
-    { signIn, path, method }: { signIn: boolean; path: string; method: string },
+    {
+      signIn,
+      path,
+      method,
+      lifetime,
+    }: { signIn: boolean; path: string; method: string; lifetime: AbortSignal },
   ) {
     const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
     const retryAfter = upstream.headers.get('retry-after');
@@ -240,6 +253,10 @@ export class Gateway {
         return problem(502, 'sign-in-unknown');
       }
       return Response.json(rest, { status: 201, headers });
+    }
+    if (upstream.status === 200 && path.endsWith('/join') && isRecord(answer)) {
+      // The window shows the link; the main process opens it (meetings.ts).
+      this.#meetings?.learned(answer.url, lifetime);
     }
     headers['Content-Type'] = upstream.headers.get('content-type') ?? 'application/json';
     return new Response(text, { status: upstream.status, headers });
