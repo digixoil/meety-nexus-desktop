@@ -13,18 +13,28 @@ import {
   shell,
   type IpcMainInvokeEvent,
 } from 'electron';
-import { readServerAddress } from '../shared/addresses.js';
+import { invitationScheme, readInvitationLink, readServerAddress } from '../shared/addresses.js';
 import {
   appOrigin,
   appScheme,
   channels,
   isAppAddress,
+  type DesktopPreferences,
   type DesktopState,
   type SelectServerResult,
 } from '../shared/bridge.js';
 import { serveApp } from './app-protocol.js';
 import { defaultLimits, Gateway } from './gateway.js';
+import {
+  atLoginArgument,
+  autostartEntry,
+  systemLoginItem,
+  unsupported,
+  type LoginItem,
+} from './login.js';
 import { Meetings } from './meetings.js';
+import { Preferences } from './preferences.js';
+import { Presence } from './presence.js';
 import { Profile, type Vault } from './profile.js';
 import { runSmoke, smokeProfile, smokeServer } from './smoke.js';
 import { createMainWindow, protectSession } from './window.js';
@@ -70,11 +80,46 @@ const systemNames: Partial<Record<NodeJS.Platform, string>> = {
 };
 
 let window: BrowserWindow | null = null;
+/** An invitation from a link of the program, until the window takes it. */
+let invitation = invitationIn(process.argv);
+/** The window has asked for its state, so it listens for invitations. */
+let listening = false;
+
+/** The arguments with which the system started the program, or started it again. */
+function invitationIn(argv: readonly string[]) {
+  for (const argument of argv) {
+    const found = readInvitationLink(argument);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** The system starts the program at login only for an installed build. */
+function loginItem(): LoginItem {
+  if (!app.isPackaged) {
+    return unsupported;
+  }
+  if (process.platform === 'win32' || process.platform === 'darwin') {
+    return systemLoginItem(app);
+  }
+  if (process.platform === 'linux' && process.env.APPIMAGE) {
+    const config = process.env.XDG_CONFIG_HOME || join(app.getPath('home'), '.config');
+    const entry = join(config, 'autostart', 'meety-nexus-desktop.desktop');
+    return autostartEntry(entry, process.env.APPIMAGE, 'Meety Nexus Desktop');
+  }
+  return unsupported;
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => showWindow());
+  app.on('second-instance', (_event, argv) => {
+    const found = invitationIn(argv);
+    if (found && window && listening) window.webContents.send(channels.invitation, found);
+    else if (found) invitation = found;
+    showWindow();
+  });
+  if (app.isPackaged) app.setAsDefaultProtocolClient(invitationScheme);
   app.on('window-all-closed', () => app.quit());
   void app.whenReady().then(start);
 }
@@ -94,6 +139,24 @@ async function start() {
   if (problem) {
     console.warn(`Profile: ${problem}.`);
   }
+  const preferences = new Preferences(join(app.getPath('userData'), 'preferences.json'));
+  await preferences.load();
+  const login = loginItem();
+  if (login.supported) {
+    // What the system says counts, also when the person changed it there.
+    const atLogin = await login.isOn().catch(() => false);
+    if (atLogin !== preferences.current.startAtLogin) {
+      await preferences.change({ startAtLogin: atLogin }).catch(() => undefined);
+    }
+  }
+  const presence = new Presence({
+    icon: join(build, '..', 'assets', 'icon.png'),
+    show: showWindow,
+    quit: () => app.quit(),
+  });
+  app.on('before-quit', () => presence.quitting());
+  presence.setTray(preferences.current.closeToTray);
+
   // In the smoke nothing opens; the smoke looks at what would have.
   const opened: string[] = [];
   const meetings = new Meetings((link) =>
@@ -126,16 +189,24 @@ async function start() {
       return work(...args);
     });
 
-  handle(channels.state, async (): Promise<DesktopState> => ({
-    server: profile.server,
-    savedSignIn: profile.savedSignIn,
-    deviceName: `Desktop on ${systemNames[process.platform] ?? process.platform}`,
-    versions: {
-      desktop: version,
-      electron: process.versions.electron,
-      chrome: process.versions.chrome,
-    },
-  }));
+  handle(channels.state, async (): Promise<DesktopState> => {
+    listening = true;
+    const offered = invitation;
+    invitation = null;
+    return {
+      server: profile.server,
+      savedSignIn: profile.savedSignIn,
+      deviceName: `Desktop on ${systemNames[process.platform] ?? process.platform}`,
+      versions: {
+        desktop: version,
+        electron: process.versions.electron,
+        chrome: process.versions.chrome,
+      },
+      preferences: preferences.current,
+      startAtLoginSupported: login.supported,
+      invitation: offered,
+    };
+  });
   handle(channels.selectServer, async (text): Promise<SelectServerResult> => {
     const address = typeof text === 'string' ? readServerAddress(text) : null;
     if (!address) {
@@ -151,6 +222,36 @@ async function start() {
     if (profile.token !== null) throw new Error('Sign out first.');
     await profile.forgetAll();
   });
+  handle(channels.setPreferences, async (change): Promise<DesktopPreferences> => {
+    const asked =
+      typeof change === 'object' && change !== null ? (change as Record<string, unknown>) : {};
+    const next: Partial<DesktopPreferences> = {};
+    if (typeof asked.closeToTray === 'boolean') next.closeToTray = asked.closeToTray;
+    if (typeof asked.startAtLogin === 'boolean' && login.supported) {
+      await login.set(asked.startAtLogin).catch(() => undefined);
+      next.startAtLogin = await login.isOn().catch(() => false);
+    }
+    const result = await preferences.change(next);
+    presence.setTray(result.closeToTray);
+    return result;
+  });
+  handle(channels.showWindow, async () => showWindow());
+  handle(channels.diagnostics, async () =>
+    [
+      `Meety Nexus Desktop ${version}`,
+      `Electron ${process.versions.electron}, Chromium ${process.versions.chrome}, Node.js ${process.versions.node}`,
+      `System: ${process.platform} ${process.getSystemVersion()} ${process.arch}`,
+      `Server: ${profile.server ?? 'none'}`,
+      `Signed in: ${profile.token !== null ? 'yes' : 'no'}`,
+      `Sign-in kept after quitting: ${profile.savedSignIn ? 'yes' : 'no'}` +
+        (process.platform === 'linux'
+          ? ` (store: ${safeStorage.getSelectedStorageBackend()})`
+          : ''),
+      `Tray: ${preferences.current.closeToTray ? 'on' : 'off'}`,
+      `Start at login: ${login.supported ? (preferences.current.startAtLogin ? 'on' : 'off') : 'not available'}`,
+      '',
+    ].join('\n'),
+  );
   handle(channels.expectMeeting, async () => meetings.expect());
   handle(channels.cancelMeeting, async () => meetings.cancel());
   powerMonitor.on('resume', () => window?.webContents.send(channels.wake));
@@ -158,14 +259,23 @@ async function start() {
   window = createMainWindow({
     preload: join(build, 'preload', 'index.cjs'),
     devTools: !app.isPackaged,
+    icon: join(build, '..', 'assets', 'icon.png'),
+    // Started at login with the tray: it waits there.
+    hidden: process.argv.includes(atLoginArgument) && presence.inTray,
     openLink: (address) => {
       if (!meetings.request(address)) console.warn('Refused to open an address of the window.');
     },
   });
-  window.on('closed', () => (window = null));
+  presence.attach(window);
+  window.on('closed', () => {
+    window = null;
+    listening = false;
+  });
   await window.loadURL(`${appOrigin}/`);
   if (smoke) {
     const fixture = smokeServer();
-    app.exit(await runSmoke(window, fixture && { ...fixture, opened: () => opened }));
+    app.exit(
+      await runSmoke(window, fixture && { ...fixture, opened: () => opened }, { show: showWindow }),
+    );
   }
 }

@@ -24,8 +24,46 @@ ESLint enforces the column "May use".
   Content Security Policy as the web client of Nexus.
 - It reaches the server only at `nexus-app://app/api/v1/…`. The main process (`gateway.ts`) passes
   on the routes of the Client API, with limits on size, number and time, and adds the token.
-- `window.desktop` offers: the state (server, versions), choosing or forgetting a server, the
-  wish to open the next meeting, and a notice when the computer wakes up.
+- `window.desktop` offers:
+  - the state (server, versions, preferences);
+  - choosing or forgetting a server;
+  - the wish to open the next meeting;
+  - the program's preferences, showing the window, and the diagnostics;
+  - notices of invitations and of the computer waking up.
+- The program's own settings appear on the Settings page of the client, under "Desktop"
+  (`<App extraSettings>`).
+
+## Window, tray and login
+
+- By default closing the window quits the program. With "Keep running when closed", closing hides
+  it. The tray then shows it again or quits, and calls still ring and notify. Turning the tray off
+  shows a hidden window.
+- A click on a call's notification brings the window back, also out of the tray.
+- A second start brings the running program to the front.
+- "Start at login" is off by default.
+  - Where it works: Windows (login items of the system); a Linux AppImage (an entry in the XDG
+    autostart folder).
+  - Elsewhere, including development builds, the setting says it is not available.
+  - The switch shows what the system reports.
+  - Started at login with the tray on, the window waits in the tray.
+- Preferences are kept in `preferences.json` beside the profile.
+
+## Invitations
+
+- A link `meety-nexus-desktop://join?url=<invitation>` (the Nexus invitation link,
+  percent-encoded) opens the program, or reaches it when it runs.
+- It never signs in by itself:
+  - before a server is chosen, it fills the address;
+  - for the chosen server while signed out, it offers the code to the sign-in form;
+  - for another server while signed out, it goes back to choosing, with the address filled;
+  - while signed in, it asks to sign out first.
+- Installed builds register the scheme.
+
+## Diagnostics
+
+"Copy" under Settings → Desktop puts on the clipboard: versions, the system, the server, whether
+signed in and whether the sign-in is kept, and the preferences. No token, code, meeting link or
+history.
 
 ## Meetings
 
@@ -55,13 +93,17 @@ Meetings open in the browser of the system, never in the program's window.
 
 ## Checks
 
-- Unit tests (`test/`): addresses, profile, gateway, meetings, the own pages, the bridge.
+- Unit tests (`test/`): addresses and invitation links, profile, preferences, start at login on
+  Linux, gateway, meetings, invitations, the own pages, the bridge.
 - The smoke (`scripts/smoke.mjs`, `src/main/smoke.ts`) starts the built program with a profile of
   its own and checks from inside: the page has loaded, Node is out of reach, the bridge has exactly
   its functions, the policy has blocked nothing, the API goes through the gateway, other addresses
-  are blocked. Then, against a stand-in for Nexus (`scripts/fake-nexus.mjs`), it chooses the
-  server, signs in with a code, calls, and checks that the meeting has been handed to the browser
-  once and that the policy has blocked nothing. In the smoke nothing really opens. With
-  `NEXUS_DESKTOP_SMOKE_SERVER`, `_CODE` and `_CONTACT` (`login:Display Name`) the same smoke runs
-  against a real server, for example a local installation; another device has to accept the call. The smoke mode
-  works only in unpacked builds.
+  are blocked. Then, against a stand-in for Nexus (`scripts/fake-nexus.mjs`), started with an
+  invitation link, it finds the server and the code filled in, signs in, calls, and checks:
+  - the meeting has been handed to the browser once;
+  - the diagnostics name no code or link;
+  - with the tray chosen, closing hides the window, and showing brings it back;
+  - the policy has blocked nothing. In the smoke nothing really opens. With
+    `NEXUS_DESKTOP_SMOKE_SERVER`, `_CODE` and `_CONTACT` (`login:Display Name`) the same smoke runs
+    against a real server, for example a local installation; another device has to accept the call. The smoke mode
+    works only in unpacked builds.

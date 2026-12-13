@@ -12,5 +12,8 @@ The program is under the [MIT licence](LICENSE). It ships these parts of others:
 | [uqr](https://github.com/unjs/uqr) (QR codes)                                               | MIT                                                                                                                                             |
 | [Manrope](https://github.com/sharanda/manrope) font, through `@fontsource-variable/manrope` | SIL Open Font License 1.1                                                                                                                       |
 
+The program's icon (`assets/icon.png`) is the icon of Meety Nexus, from
+[meety-nexus](https://github.com/russlank/meety-nexus) (MIT).
+
 Used only for development and never shipped: TypeScript, Vite, Vitest, Testing Library, jsdom,
 ESLint, Prettier.

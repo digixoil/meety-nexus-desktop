@@ -51,3 +51,39 @@ export function readServerAddress(text: string): ServerAddress | null {
 export function isServerOrigin(value: unknown): value is string {
   return typeof value === 'string' && readServerAddress(value)?.origin === value;
 }
+
+/** The scheme of the program's own links: `meety-nexus-desktop://join?url=<invitation>`, where
+ * `<invitation>` is a Nexus invitation link, percent-encoded as a whole. */
+export const invitationScheme = 'meety-nexus-desktop';
+
+/** An invitation in a link of the program's scheme, as the text a person could have pasted
+ * (`https://host/#code=XXXX`), or `null`. Opening it fills the form; it never signs in by itself. */
+export function readInvitationLink(text: unknown): string | null {
+  if (typeof text !== 'string' || text.length > longestAddress * 2) {
+    return null;
+  }
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  if (
+    url.protocol !== `${invitationScheme}:` ||
+    url.hostname !== 'join' ||
+    url.username ||
+    url.password ||
+    url.port ||
+    (url.pathname !== '' && url.pathname !== '/') ||
+    url.hash
+  ) {
+    return null;
+  }
+  const keys = [...url.searchParams.keys()];
+  const invitation = url.searchParams.get('url');
+  if (keys.length !== 1 || invitation === null) {
+    return null;
+  }
+  const address = readServerAddress(invitation);
+  return address?.code ? `${address.origin}/#code=${address.code}` : null;
+}

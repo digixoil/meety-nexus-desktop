@@ -17,14 +17,19 @@ export function protectSession(session: Session) {
   session.on('will-download', (event) => event.preventDefault());
 }
 
-/** `openLink`: the window asks to open an address elsewhere; only known meetings open. */
+/** `openLink`: the window asks to open an address elsewhere; only known meetings open.
+ * `hidden`: the window stays in the tray until the person shows it. */
 export function createMainWindow({
   preload,
   devTools,
+  icon,
+  hidden,
   openLink,
 }: {
   preload: string;
   devTools: boolean;
+  icon: string;
+  hidden: boolean;
   openLink: (address: string) => void;
 }) {
   const window = new BrowserWindow({
@@ -34,6 +39,7 @@ export function createMainWindow({
     minHeight: 480,
     show: false,
     title: 'Meety Nexus Desktop',
+    icon,
     autoHideMenuBar: true,
     webPreferences: {
       preload,
@@ -64,6 +70,6 @@ export function createMainWindow({
     openLink(url);
     return { action: 'deny' };
   });
-  window.once('ready-to-show', () => window.show());
+  if (!hidden) window.once('ready-to-show', () => window.show());
   return window;
 }

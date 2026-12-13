@@ -41,7 +41,8 @@ export function desktopPlatform(bridge: DesktopBridge, deviceName: string) {
     enter: () => undefined,
     leave: () => undefined,
     sound: new BrowserSound(),
-    notifications: new BrowserNotifications(),
+    // A click on a call brings the window back, also out of the tray.
+    notifications: new BrowserNotifications({ onClick: () => bridge.showWindow() }),
     // One window: nothing else of this program rings or shows calls.
     alone: (_name, signal, work) => (signal.aborted ? Promise.resolve() : work()),
     shareSilence: () => undefined,

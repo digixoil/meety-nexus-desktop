@@ -1,4 +1,4 @@
-import { isServerOrigin, readServerAddress } from '../src/shared/addresses.js';
+import { isServerOrigin, readInvitationLink, readServerAddress } from '../src/shared/addresses.js';
 import { isAppAddress } from '../src/shared/bridge.js';
 
 describe('the address of a server', () => {
@@ -59,5 +59,34 @@ describe('the own pages', () => {
     [undefined, false],
   ])('%s: %s', (address, own) => {
     expect(isAppAddress(address)).toBe(own);
+  });
+});
+
+describe('links of the program', () => {
+  const invitation = 'https://nexus.example.com/#code=ABCD-EFGH-1234';
+  const link = (url: string) => `meety-nexus-desktop://join?url=${encodeURIComponent(url)}`;
+
+  it('carry an invitation', () => {
+    expect(readInvitationLink(link(invitation))).toBe(invitation);
+    expect(readInvitationLink(link('nexus.example.com/#code=ABCD-EFGH-1234'))).toBe(invitation);
+    expect(
+      readInvitationLink(`meety-nexus-desktop://join/?url=${encodeURIComponent(invitation)}`),
+    ).toBe(invitation);
+  });
+
+  it.each([
+    ['no code', link('https://nexus.example.com/')],
+    ['plain HTTP', link('http://nexus.example.com/#code=ABCD-EFGH-1234')],
+    ['another action', `meety-nexus-desktop://open?url=${encodeURIComponent(invitation)}`],
+    ['another scheme', `meety-nexus://join?url=${encodeURIComponent(invitation)}`],
+    ['user info', `meety-nexus-desktop://x@join?url=${encodeURIComponent(invitation)}`],
+    ['a path', `meety-nexus-desktop://join/more?url=${encodeURIComponent(invitation)}`],
+    ['more parameters', `${link(invitation)}&next=1`],
+    ['a fragment', `${link(invitation)}#x`],
+    ['too long', link(`https://nexus.example.com/#code=${'A'.repeat(5000)}`)],
+    ['not text', 42],
+    ['an argument', '--at-login'],
+  ])('refuse %s', (_, text) => {
+    expect(readInvitationLink(text)).toBeNull();
   });
 });

@@ -14,4 +14,9 @@ All notable changes are listed here. The format follows
 - Meetings open in the browser of the system: by themselves after a call or accept on this device,
   otherwise with "Open meeting". Only links that the server gave open.
 - While signed out: the server, a note when the sign-in cannot be kept, and another server.
+- Settings → Desktop: keep running in the tray when closed, start at login (Windows, Linux
+  AppImage), diagnostics to copy, the version. All off at first.
+- Invitation links `meety-nexus-desktop://join?url=…` fill the forms; they never sign in by
+  themselves.
+- A click on a call's notification brings the window back.
 - Checks: unit tests, a smoke test of the built program, gates for local use and the pipelines.

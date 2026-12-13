@@ -1,6 +1,15 @@
 /** What the window may ask of the main process. Nothing else crosses: no file system, no shell, no
  * addresses to open (only meetings the server named), and never the device token. */
 
+/** What the person has chosen for this program on this computer. Everything is off at first. */
+export interface DesktopPreferences {
+  /** Closing the window keeps the program running in the tray, where calls still ring. */
+  closeToTray: boolean;
+  /** The program starts when the person signs in to the computer: in the tray if `closeToTray`
+   * is on, otherwise with its window. */
+  startAtLogin: boolean;
+}
+
 export interface DesktopState {
   /** The selected Nexus server, or `null` before one is chosen. */
   server: string | null;
@@ -9,6 +18,11 @@ export interface DesktopState {
   /** The suggested name of this device. */
   deviceName: string;
   versions: { desktop: string; electron: string; chrome: string };
+  preferences: DesktopPreferences;
+  /** Whether this system and this build can start the program at login. */
+  startAtLoginSupported: boolean;
+  /** An invitation from a link that started the program (`https://host/#code=…`), once. */
+  invitation: string | null;
 }
 
 export type SelectServerResult =
@@ -24,6 +38,14 @@ export interface DesktopBridge {
   expectMeeting(): void;
   /** The call or accept has failed. */
   cancelMeeting(): void;
+  /** Returns what holds now: the system may refuse a change. */
+  setPreferences(change: Partial<DesktopPreferences>): Promise<DesktopPreferences>;
+  /** Brings the window to the front, also out of the tray. */
+  showWindow(): void;
+  /** Versions and state for a report of a problem: no token, code, link or history. */
+  diagnostics(): Promise<string>;
+  /** A link of the program has been opened while it runs. Returns what stops listening. */
+  onInvitation(listener: (invitation: string) => void): () => void;
   /** The computer has slept. Returns what stops listening. */
   onWake(listener: () => void): () => void;
 }
@@ -35,6 +57,10 @@ export const channels = {
   forgetServer: 'desktop:forget-server',
   expectMeeting: 'desktop:expect-meeting',
   cancelMeeting: 'desktop:cancel-meeting',
+  setPreferences: 'desktop:set-preferences',
+  showWindow: 'desktop:show-window',
+  diagnostics: 'desktop:diagnostics',
+  invitation: 'desktop:invitation',
   wake: 'desktop:wake',
 } as const;
 

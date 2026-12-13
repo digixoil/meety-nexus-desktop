@@ -12,6 +12,10 @@ const channels = {
   forgetServer: 'desktop:forget-server',
   expectMeeting: 'desktop:expect-meeting',
   cancelMeeting: 'desktop:cancel-meeting',
+  setPreferences: 'desktop:set-preferences',
+  showWindow: 'desktop:show-window',
+  diagnostics: 'desktop:diagnostics',
+  invitation: 'desktop:invitation',
   wake: 'desktop:wake',
 } as const;
 
@@ -21,6 +25,18 @@ const bridge: DesktopBridge = {
   forgetServer: () => ipcRenderer.invoke(channels.forgetServer),
   expectMeeting: () => void ipcRenderer.invoke(channels.expectMeeting),
   cancelMeeting: () => void ipcRenderer.invoke(channels.cancelMeeting),
+  setPreferences: (change) => ipcRenderer.invoke(channels.setPreferences, change),
+  showWindow: () => void ipcRenderer.invoke(channels.showWindow),
+  diagnostics: () => ipcRenderer.invoke(channels.diagnostics),
+  onInvitation: (listener) => {
+    const invited = (_event: unknown, invitation: unknown) => {
+      if (typeof invitation === 'string') listener(invitation);
+    };
+    ipcRenderer.on(channels.invitation, invited);
+    return () => {
+      ipcRenderer.removeListener(channels.invitation, invited);
+    };
+  },
   onWake: (listener) => {
     const wake = () => listener();
     ipcRenderer.on(channels.wake, wake);

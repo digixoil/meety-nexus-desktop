@@ -17,7 +17,11 @@ const profile = mkdtempSync(join(tmpdir(), 'nexus-desktop-smoke-'));
 const real = process.env.NEXUS_DESKTOP_SMOKE_SERVER;
 const nexus = real ? null : await startFakeNexus();
 const started = performance.now();
-const child = spawn(electron, ['.'], {
+// The stand-in run starts the program with a link that carries the invitation, as the system does.
+const link = real
+  ? []
+  : [`meety-nexus-desktop://join?url=${encodeURIComponent(`${nexus.origin}/#code=${smokeCode}`)}`];
+const child = spawn(electron, ['.', ...link], {
   env: {
     ...process.env,
     NEXUS_DESKTOP_SMOKE: '1',
@@ -26,6 +30,7 @@ const child = spawn(electron, ['.'], {
     NEXUS_DESKTOP_SMOKE_CODE: real ? process.env.NEXUS_DESKTOP_SMOKE_CODE : smokeCode,
     NEXUS_DESKTOP_SMOKE_CONTACT: real ? process.env.NEXUS_DESKTOP_SMOKE_CONTACT : smokeContact,
     NEXUS_DESKTOP_SMOKE_LINK: real ? '' : meetingLink,
+    NEXUS_DESKTOP_SMOKE_INVITED: real ? '0' : '1',
   },
   stdio: ['ignore', 'pipe', 'inherit'],
 });

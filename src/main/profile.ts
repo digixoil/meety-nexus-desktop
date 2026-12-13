@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isServerOrigin } from '../shared/addresses.js';
+import { PrivateFile } from './files.js';
 
 /** The protected store of the system for secrets (Keychain, DPAPI, a desktop keyring). */
 export interface Vault {
@@ -25,17 +24,15 @@ interface Stored {
  * process. Without a protected store it is kept in memory for this run only. Each change of server
  * or token ends a lifetime: requests of the old one are cancelled. */
 export class Profile {
-  readonly #file: string;
+  readonly #file: PrivateFile;
   readonly #vault: Vault;
   #server: string | null = null;
   #token: string | null = null;
   #protected = false;
   #life = new AbortController();
-  /** Writes one after the other, so that an older one never overwrites a newer one. */
-  #writing: Promise<void> = Promise.resolve();
 
   constructor(file: string, vault: Vault) {
-    this.#file = file;
+    this.#file = new PrivateFile(file);
     this.#vault = vault;
   }
 
@@ -63,9 +60,13 @@ export class Profile {
     this.#protected = await this.#vault.available();
     let stored: unknown;
     try {
-      stored = JSON.parse(await readFile(this.#file, 'utf8'));
-    } catch (error) {
-      return isMissing(error) ? null : 'the profile cannot be read';
+      const text = await this.#file.read();
+      if (text === null) {
+        return null;
+      }
+      stored = JSON.parse(text);
+    } catch {
+      return 'the profile cannot be read';
     }
     if (!isStored(stored)) {
       return 'the profile has an unknown form';
@@ -133,27 +134,17 @@ export class Profile {
   }
 
   #save() {
+    // What is true now; encrypted when it is this write's turn.
     const server = this.#server;
     const token = this.#token;
-    const write = async () => {
+    return this.#file.write(async () => {
       const saved =
         token !== null && this.#protected
           ? (await this.#vault.encrypt(token)).toString('base64')
           : null;
       const stored: Stored = { version: 1, server, token: saved };
-      // A new file in the same folder, then renamed: a crash leaves the old or the new one.
-      const temporary = `${this.#file}.${randomUUID()}.tmp`;
-      try {
-        await writeFile(temporary, JSON.stringify(stored), { mode: 0o600, flag: 'wx' });
-        await rename(temporary, this.#file);
-      } catch (error) {
-        await rm(temporary, { force: true });
-        throw error;
-      }
-    };
-    const done = this.#writing.then(write, write);
-    this.#writing = done.catch(() => undefined);
-    return done;
+      return JSON.stringify(stored);
+    });
   }
 }
 
@@ -168,6 +159,3 @@ function isStored(value: unknown): value is Stored {
     (token === null || (typeof token === 'string' && token.length <= 4096))
   );
 }
-
-const isMissing = (error: unknown) =>
-  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';

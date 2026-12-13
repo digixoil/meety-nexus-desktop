@@ -19,7 +19,9 @@ export function smokeServer() {
   const code = process.env.NEXUS_DESKTOP_SMOKE_CODE;
   const [login, name] = (process.env.NEXUS_DESKTOP_SMOKE_CONTACT ?? '').split(':');
   const link = process.env.NEXUS_DESKTOP_SMOKE_LINK || null;
-  return server && code && login && name ? { server, code, login, name, link } : null;
+  // Started with a link of the program that carries the invitation.
+  const invited = process.env.NEXUS_DESKTOP_SMOKE_INVITED === '1';
+  return server && code && login && name ? { server, code, login, name, link, invited } : null;
 }
 
 const helpers = `
@@ -72,15 +74,22 @@ const flow = ({
   code,
   login,
   name,
+  invited,
 }: Omit<SmokeFixture, 'link' | 'opened'>) => `(async () => {
   ${helpers}
   const violations = () => Number(document.body.dataset.policyViolations ?? '0');
   const before = violations();
+  const invited = ${JSON.stringify(invited)};
   const address = await until('server form', () => field('Address'));
-  fill(address, ${JSON.stringify(server)});
+  // An invitation fills both forms; nothing goes on until the person does.
+  const filled = !invited || await until('the invitation',
+    () => address.value === ${JSON.stringify(`${server}/#code=${code}`)}, 5000).catch(() => false);
+  if (!invited) fill(address, ${JSON.stringify(server)});
   address.form.requestSubmit();
   const codeField = await until('sign-in form', () => field('Code'));
-  fill(codeField, ${JSON.stringify(code)});
+  const offered = !invited || await until('the code',
+    () => codeField.value === ${JSON.stringify(code)}, 5000).catch(() => false);
+  if (!invited) fill(codeField, ${JSON.stringify(code)});
   codeField.form.requestSubmit();
   fill(await until('the search', () => field('Find people')), ${JSON.stringify(login)});
   const call = await until('somebody to call', () => {
@@ -91,7 +100,14 @@ const flow = ({
   // A real server waits for the other device to accept, and for the meeting.
   await until('the meeting link', () =>
     [...document.querySelectorAll('a')].find((a) => a.textContent.includes('Open meeting')), 90000);
-  return { violations: violations() - before };
+  // A report for a problem names the state, never the code or the meeting.
+  const report = await window.desktop.diagnostics();
+  const link = document.querySelector('a[target="_blank"]')?.href ?? '';
+  const clean = report.includes('Signed in: yes') && !report.includes(${JSON.stringify(code)}) &&
+    link !== '' && !report.includes(link);
+  // Into the tray: the main process closes the window next.
+  const tray = (await window.desktop.setPreferences({ closeToTray: true })).closeToTray;
+  return { violations: violations() - before, clean, tray, invitation: Boolean(filled && offered) };
 })()`;
 
 export interface SmokeFixture {
@@ -101,16 +117,22 @@ export interface SmokeFixture {
   name: string;
   /** `null`: any meeting link will do. */
   link: string | null;
+  invited: boolean;
   /** What the program has handed to the browser of the system. */
   opened: () => readonly string[];
 }
 
-export async function runSmoke(window: BrowserWindow, fixture: SmokeFixture | null) {
+export async function runSmoke(
+  window: BrowserWindow,
+  fixture: SmokeFixture | null,
+  { show }: { show: () => void },
+) {
   const result = (await window.webContents.executeJavaScript(basics)) as Record<string, unknown>;
   let passed =
     result.ready === true &&
     result.node === 'undefined undefined' &&
-    result.bridge === 'cancelMeeting,expectMeeting,forgetServer,onWake,selectServer,state' &&
+    result.bridge ===
+      'cancelMeeting,diagnostics,expectMeeting,forgetServer,onInvitation,onWake,selectServer,setPreferences,showWindow,state' &&
     result.violations === 0 &&
     result.api === 400 &&
     result.outside === 'blocked';
@@ -118,12 +140,30 @@ export async function runSmoke(window: BrowserWindow, fixture: SmokeFixture | nu
     try {
       const steps = (await window.webContents.executeJavaScript(flow(fixture))) as {
         violations: number;
+        clean: boolean;
+        tray: boolean;
+        invitation: boolean;
       };
       // The meeting has opened by itself after the call, once, and nothing else has.
       const opened = fixture.opened();
+      // Closed with the tray chosen: hidden, not gone; "Show" brings it back.
+      window.close();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const hidden = !window.isDestroyed() && !window.isVisible();
+      show();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const shown = !window.isDestroyed() && window.isVisible();
       const right = fixture.link ? opened[0] === fixture.link : isMeetingLink(opened[0]);
-      result.flow = { ...steps, opened: opened.length, rightLink: right };
-      passed = steps.violations === 0 && opened.length === 1 && right;
+      result.flow = { ...steps, opened: opened.length, rightLink: right, hidden, shown };
+      passed =
+        steps.violations === 0 &&
+        steps.clean &&
+        steps.tray &&
+        steps.invitation &&
+        hidden &&
+        shown &&
+        opened.length === 1 &&
+        right;
     } catch (error) {
       result.flow = String(error);
       passed = false;
