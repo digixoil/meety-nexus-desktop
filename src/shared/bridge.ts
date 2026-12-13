@@ -32,8 +32,9 @@ export interface DesktopBridge {
   state(): Promise<DesktopState>;
   /** An address of Nexus or an invitation link, as the person typed it. */
   selectServer(text: string): Promise<SelectServerResult>;
-  /** Back to choosing a server. Only while signed out. */
-  forgetServer(): Promise<void>;
+  /** Back to choosing a server. Only while signed out, unless `evenSignedIn`: for a server that no
+   * longer answers. The device then stays in that server's list until it is removed there. */
+  forgetServer(evenSignedIn?: boolean): Promise<void>;
   /** The person has just called or accepted: open the meeting when the server names it. */
   expectMeeting(): void;
   /** The call or accept has failed. */

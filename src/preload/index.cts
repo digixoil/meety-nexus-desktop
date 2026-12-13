@@ -22,7 +22,7 @@ const channels = {
 const bridge: DesktopBridge = {
   state: () => ipcRenderer.invoke(channels.state),
   selectServer: (text) => ipcRenderer.invoke(channels.selectServer, String(text)),
-  forgetServer: () => ipcRenderer.invoke(channels.forgetServer),
+  forgetServer: (evenSignedIn) => ipcRenderer.invoke(channels.forgetServer, evenSignedIn === true),
   expectMeeting: () => void ipcRenderer.invoke(channels.expectMeeting),
   cancelMeeting: () => void ipcRenderer.invoke(channels.cancelMeeting),
   setPreferences: (change) => ipcRenderer.invoke(channels.setPreferences, change),

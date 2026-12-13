@@ -30,7 +30,10 @@ const helpers = `
     for (;;) {
       const found = test();
       if (found) return found;
-      if (Date.now() > deadline) throw new Error('waited in vain: ' + what);
+      if (Date.now() > deadline) {
+        const shown = document.body.innerText.replace(/\\s+/g, ' ').slice(0, 200);
+        throw new Error('waited in vain: ' + what + ' (shown: ' + shown + ')');
+      }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   };
@@ -80,11 +83,19 @@ const flow = ({
   const violations = () => Number(document.body.dataset.policyViolations ?? '0');
   const before = violations();
   const invited = ${JSON.stringify(invited)};
-  const address = await until('server form', () => field('Address'));
+  let address = await until('server form', () => field('Address'));
   // An invitation fills both forms; nothing goes on until the person does.
   const filled = !invited || await until('the invitation',
     () => address.value === ${JSON.stringify(`${server}/#code=${code}`)}, 5000).catch(() => false);
-  if (!invited) fill(address, ${JSON.stringify(server)});
+  // First a wrong address, where nothing answers: the way back to choosing must be there.
+  const typed = address.value;
+  fill(address, 'http://127.0.0.1:9');
+  address.form.requestSubmit();
+  const other = await until('the way back', () =>
+    [...document.querySelectorAll('button')].find((b) => b.textContent === 'Other server'));
+  other.click();
+  address = await until('server form again', () => field('Address'));
+  fill(address, invited ? typed : ${JSON.stringify(server)});
   address.form.requestSubmit();
   const codeField = await until('sign-in form', () => field('Code'));
   const offered = !invited || await until('the code',

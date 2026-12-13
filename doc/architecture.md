@@ -86,6 +86,10 @@ Meetings open in the browser of the system, never in the program's window.
   through Electron's `safeStorage`). A plain-text store does not count: without a protected store
   the sign-in lasts only until the program ends. While signed out, a bar names the server, says
   so, and offers another server.
+- When the server does not answer at the start, the client says "No answer from Nexus." with
+  "Try again", and tries again when the network returns or the computer wakes up. The bar offers
+  another server here too. While perhaps still signed in, it asks first: the device stays in the
+  old server's list until it is removed there.
 - The profile file (`profile.json` in the program's data folder) holds the server and the encrypted
   token, and is replaced as a whole on each change.
 - When the server answers that the device is unknown, or the device signs out, the token is
@@ -99,7 +103,8 @@ Meetings open in the browser of the system, never in the program's window.
   its own and checks from inside: the page has loaded, Node is out of reach, the bridge has exactly
   its functions, the policy has blocked nothing, the API goes through the gateway, other addresses
   are blocked. Then, against a stand-in for Nexus (`scripts/fake-nexus.mjs`), started with an
-  invitation link, it finds the server and the code filled in, signs in, calls, and checks:
+  invitation link, it finds the server and the code filled in. It first tries an address where
+  nothing answers and comes back from it, then signs in, calls, and checks:
   - the meeting has been handed to the browser once;
   - the diagnostics name no code or link;
   - with the tray chosen, closing hides the window, and showing brings it back;

@@ -19,4 +19,6 @@ All notable changes are listed here. The format follows
 - Invitation links `meety-nexus-desktop://join?url=…` fill the forms; they never sign in by
   themselves.
 - A click on a call's notification brings the window back.
+- When the server does not answer at the start: "Try again", and another server (after a
+  confirmation while perhaps still signed in).
 - Checks: unit tests, a smoke test of the built program, gates for local use and the pipelines.

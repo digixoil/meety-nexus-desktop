@@ -86,7 +86,7 @@ function Connected({
   useEffect(() => {
     if (code) offerCode(code);
   }, [code, offerCode]);
-  const { account } = useSyncExternalStore(client.subscribe, client.getState);
+  const { account, checkFailed } = useSyncExternalStore(client.subscribe, client.getState);
   const [notice, setNotice] = useState('');
 
   // An invitation never signs in by itself: it offers the code, or leads to its server.
@@ -119,25 +119,52 @@ function Connected({
           </Button>
         </aside>
       )}
-      {account === 'signedOut' && (
-        <ServerBar bridge={bridge} state={state} onForgotten={() => onServerForgotten()} />
+      {/* Also when the server does not answer: perhaps the address is wrong. */}
+      {(account === 'signedOut' || (account === 'checking' && checkFailed)) && (
+        <ServerBar
+          bridge={bridge}
+          state={state}
+          signedIn={account === 'checking'}
+          onForgotten={() => onServerForgotten()}
+        />
       )}
       <App client={client} extraSettings={<DesktopSettings bridge={bridge} state={state} />} />
     </>
   );
 }
 
-/** While signed out: which server, and the way to another one. */
-function ServerBar({
+/** While signed out, or while the server does not answer: which server, and the way to another one. */
+export function ServerBar({
   bridge,
   state,
+  signedIn,
   onForgotten,
 }: {
   bridge: DesktopBridge;
   state: DesktopState;
+  /** Perhaps still signed in there: leaving needs a confirmation. */
+  signedIn: boolean;
   onForgotten: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const leave = () => {
+    setBusy(true);
+    void bridge.forgetServer(signedIn).then(onForgotten, () => setBusy(false));
+  };
+  if (asked) {
+    return (
+      <aside className="desktop-bar" aria-label="Server">
+        <span>This device stays in the server's list until removed there.</span>
+        <Button variant="primary" disabled={busy} onClick={leave}>
+          Forget server
+        </Button>
+        <Button variant="secondary" onClick={() => setAsked(false)}>
+          Cancel
+        </Button>
+      </aside>
+    );
+  }
   return (
     <aside className="desktop-bar" aria-label="Server">
       <span>{state.server}</span>
@@ -145,10 +172,7 @@ function ServerBar({
       <Button
         variant="secondary"
         disabled={busy}
-        onClick={() => {
-          setBusy(true);
-          void bridge.forgetServer().then(onForgotten, () => setBusy(false));
-        }}
+        onClick={() => (signedIn ? setAsked(true) : leave())}
       >
         Other server
       </Button>

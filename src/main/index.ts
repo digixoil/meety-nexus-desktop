@@ -218,8 +218,8 @@ async function start() {
     await profile.selectServer(address.origin);
     return { ok: true, server: address.origin, code: address.code };
   });
-  handle(channels.forgetServer, async () => {
-    if (profile.token !== null) throw new Error('Sign out first.');
+  handle(channels.forgetServer, async (evenSignedIn) => {
+    if (profile.token !== null && evenSignedIn !== true) throw new Error('Sign out first.');
     await profile.forgetAll();
   });
   handle(channels.setPreferences, async (change): Promise<DesktopPreferences> => {
