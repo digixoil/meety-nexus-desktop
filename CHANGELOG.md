@@ -21,5 +21,6 @@ All notable changes are listed here. The format follows
 - A click on a call's notification brings the window back.
 - When the server does not answer at the start: "Try again", and another server (after a
   confirmation while perhaps still signed in).
+- Installers: an AppImage for Linux and a setup for Windows (x64), not signed.
 - Checks: unit tests, a smoke test of the built program (with accessibility and open streams after
   many wake-ups), gates for local use and the pipelines.

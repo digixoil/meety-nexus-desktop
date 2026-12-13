@@ -4,7 +4,8 @@
 #                        (needs Node only)
 #   ci/gates.sh smoke    starts the built program once and lets it check itself; needs a graphical
 #                        session (on Linux without one, Xvfb is started if it is installed)
-#   ci/gates.sh          both; the smoke on Linux in the Playwright image through Docker
+#   ci/gates.sh package  the installer of this platform and a check of the packaged program
+#   ci/gates.sh          fast and smoke; the smoke on Linux in the Playwright image through Docker
 set -euo pipefail
 cd "$(dirname "$0")/.."
 what="${1:-all}"
@@ -26,12 +27,8 @@ fast() {
   npm audit --omit=dev --audit-level=high
 }
 
-smoke() {
-  [ -d node_modules ] || npm ci --no-audit --no-fund
-  [ -f build/main/index.js ] || npm run --silent build
-  step "Electron (checked against the sums in the package)"
-  npx --no-install install-electron
-  step "smoke"
+# Runs a Node script that starts Electron: with Xvfb on Linux without a display.
+graphical() {
   local display_pid=""
   if [ "$(uname -s)" = Linux ] && [ -z "${DISPLAY:-}" ] && command -v Xvfb >/dev/null; then
     Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 &
@@ -40,31 +37,56 @@ smoke() {
     sleep 1
   fi
   local result=0
-  node scripts/smoke.mjs || result=$?
+  node "$@" || result=$?
   [ -z "$display_pid" ] || kill "$display_pid" 2>/dev/null || true
   return "$result"
 }
 
-# Locally: the Linux smoke runs in the Playwright image, which has the libraries Electron needs.
-smoke_container() {
-  step "smoke in the Playwright image"
+# Locally on Linux: in the Playwright image, which has the libraries Electron needs.
+graphical_container() {
   docker run --rm --init --ipc host --security-opt seccomp=unconfined -u pwuser \
     -v "$PWD:/w:ro" -w /w mcr.microsoft.com/playwright:v1.65.2-noble \
-    sh -c 'Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 & sleep 1; DISPLAY=:99 node scripts/smoke.mjs'
+    sh -c "Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 & sleep 1; DISPLAY=:99 node $*"
+}
+
+smoke() {
+  [ -d node_modules ] || npm ci --no-audit --no-fund
+  [ -f build/main/index.js ] || npm run --silent build
+  step "Electron (checked against the sums in the package)"
+  npx --no-install install-electron
+  step "smoke"
+  graphical scripts/smoke.mjs
+}
+
+# The installer of this platform (Linux: AppImage, Windows: NSIS), then a check of what it holds.
+package() {
+  [ -d node_modules ] || npm ci --no-audit --no-fund
+  step "package"
+  npm run --silent package
+  step "package check"
+  local unpacked=release/linux-unpacked
+  case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) unpacked=release/win-unpacked ;; esac
+  if [ "$(uname -s)" = Linux ] && [ -z "${CI:-}" ]; then
+    graphical_container scripts/check-package.mjs "$unpacked"
+  else
+    graphical scripts/check-package.mjs "$unpacked"
+  fi
 }
 
 case "$what" in
   fast) fast ;;
   smoke) smoke ;;
+  package) package ;;
   all)
     fast
     if [ "$(uname -s)" = Linux ]; then
       npx --no-install install-electron
-      smoke_container
+      step "smoke in the Playwright image"
+      graphical_container scripts/smoke.mjs
     else
       smoke
     fi
     ;;
-  *) echo "usage: ci/gates.sh [fast|smoke]" >&2; exit 2 ;;
+  *) echo "usage: ci/gates.sh [fast|smoke|package]" >&2; exit 2 ;;
 esac
 printf '\n==== gates passed (%s)\n' "$what"

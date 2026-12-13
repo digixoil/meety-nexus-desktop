@@ -1,0 +1,48 @@
+{
+  "$schema": "./node_modules/app-builder-lib/scheme.json",
+  "appId": "se.digixoil.meety.nexus.desktop",
+  "productName": "Meety Nexus Desktop",
+  "executableName": "meety-nexus-desktop",
+  "copyright": "Copyright (c) 2026 Meety Nexus Desktop contributors",
+  "directories": {
+    "output": "release",
+    "buildResources": "assets"
+  },
+  "files": ["build/**", "assets/icon.png", "LICENSE", "NOTICE.md", "!node_modules/**"],
+  "asar": true,
+  "npmRebuild": false,
+  "electronFuses": {
+    "runAsNode": false,
+    "enableCookieEncryption": true,
+    "enableNodeOptionsEnvironmentVariable": false,
+    "enableNodeCliInspectArguments": false,
+    "enableEmbeddedAsarIntegrityValidation": true,
+    "onlyLoadAppFromAsar": true,
+    "loadBrowserProcessSpecificV8Snapshot": false,
+    "grantFileProtocolExtraPrivileges": false
+  },
+  "protocols": [
+    {
+      "name": "Meety Nexus invitation",
+      "schemes": ["meety-nexus-desktop"]
+    }
+  ],
+  "publish": null,
+  "linux": {
+    "target": ["AppImage"],
+    "category": "Network",
+    "syncDesktopName": true,
+    "icon": "assets/icon.png",
+    "artifactName": "meety-nexus-desktop-${version}-${arch}.${ext}"
+  },
+  "win": {
+    "target": [{ "target": "nsis", "arch": ["x64"] }],
+    "icon": "assets/icon.png"
+  },
+  "nsis": {
+    "oneClick": true,
+    "perMachine": false,
+    "deleteAppDataOnUninstall": false,
+    "artifactName": "meety-nexus-desktop-setup-${version}-${arch}.${ext}"
+  }
+}

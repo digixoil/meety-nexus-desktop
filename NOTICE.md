@@ -15,5 +15,8 @@ The program is under the [MIT licence](LICENSE). It ships these parts of others:
 The program's icon (`assets/icon.png`) is the icon of Meety Nexus, from
 [meety-nexus](https://github.com/russlank/meety-nexus) (MIT).
 
+The installers are made with electron-builder (MIT): the Windows setup contains
+[NSIS](https://nsis.sourceforge.io) (zlib licence), the AppImage the AppImage runtime (MIT).
+
 Used only for development and never shipped: TypeScript, Vite, Vitest, Testing Library, jsdom,
-ESLint, Prettier, axe-core (MPL 2.0).
+ESLint, Prettier, axe-core (MPL 2.0), electron-builder, `@electron/fuses`, `@electron/asar`.

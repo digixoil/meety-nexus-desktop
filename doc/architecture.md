@@ -95,6 +95,21 @@ Meetings open in the browser of the system, never in the program's window.
 - When the server answers that the device is unknown, or the device signs out, the token is
   forgotten. Each change ends all requests and streams of the sign-in before.
 
+## Packages
+
+`electron-builder.json` makes an AppImage on Linux and an NSIS setup on Windows (x64, per user, not
+signed). Identity: app id `se.digixoil.meety.nexus.desktop`, executable `meety-nexus-desktop`, user
+data in a folder "Meety Nexus Desktop", invitation scheme `meety-nexus-desktop`.
+
+- The archive (`app.asar`) holds only the built program, its icon and the licence texts; the window's
+  packages are bundled by Vite, the main process needs none.
+- Fuses: no Node through the program (`RunAsNode`, `NODE_OPTIONS`, inspector arguments off), only its
+  own archive, whose integrity is checked where Electron supports it (Windows), cookies encrypted, no
+  extra rights for `file:`.
+- `scripts/check-package.mjs` checks the unpacked program: the archive's files and identity, no
+  tracking identifiers of the project, the fuses, and a start with an empty profile that keeps
+  running. CI builds and checks both installers and keeps them for a week.
+
 ## Checks
 
 - Unit tests (`test/`): addresses and invitation links, profile, preferences, start at login on

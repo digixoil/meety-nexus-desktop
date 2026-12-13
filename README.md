@@ -23,6 +23,8 @@ npm start                 # build, then open the program
 | `npm run lint`         | ESLint, including what each part may import                                                       |
 | `npm run format:check` | Prettier                                                                                          |
 | `npm run smoke`        | starts the built program against a stand-in for Nexus; it signs in, calls, checks itself and ends |
+| `npm run package`      | the installer of this platform in `release/`: AppImage on Linux, NSIS setup on Windows (unsigned) |
+| `ci/gates.sh package`  | the installer and a check of the packaged program: contents, identity, fuses, a start             |
 | `ci/gates.sh`          | all of it, as the pipelines run it (`fast`, `smoke`, or both)                                     |
 
 The smoke needs a graphical session. On Linux without one, `ci/gates.sh smoke` starts Xvfb if it is
