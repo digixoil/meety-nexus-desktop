@@ -275,7 +275,11 @@ async function start() {
   if (smoke) {
     const fixture = smokeServer();
     app.exit(
-      await runSmoke(window, fixture && { ...fixture, opened: () => opened }, { show: showWindow }),
+      await runSmoke(
+        window,
+        fixture && { ...fixture, opened: () => opened, streams: () => gateway.openStreams },
+        { show: showWindow },
+      ),
     );
   }
 }

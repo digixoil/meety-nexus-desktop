@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import type { BrowserWindow } from 'electron';
+import { channels } from '../shared/bridge.js';
 import { isMeetingLink } from './meetings.js';
 
 /** A short check of the running program for the gates. First: the window has started, has no Node
@@ -45,6 +47,21 @@ const helpers = `
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  const choose = (select, value) => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, value);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  // Rules a machine can check (WCAG 2.2 A and AA), as in the checks of the library; axe is put into
+  // the page by the smoke. Returns the rules broken, by screen.
+  const scan = async (where) => {
+    if (!window.axe) return ['no axe'];
+    const { violations } = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+      // Stricter than WCAG 2.5.3, accepted for the views of Nexus.
+      rules: { 'label-content-name-mismatch': { enabled: false } },
+    });
+    return violations.map(({ id }) => where + ': ' + id);
+  };
 `;
 
 const basics = `(async () => {
@@ -84,6 +101,7 @@ const flow = ({
   const before = violations();
   const invited = ${JSON.stringify(invited)};
   let address = await until('server form', () => field('Address'));
+  const a11y = await scan('server');
   // An invitation fills both forms; nothing goes on until the person does.
   const filled = !invited || await until('the invitation',
     () => address.value === ${JSON.stringify(`${server}/#code=${code}`)}, 5000).catch(() => false);
@@ -93,6 +111,7 @@ const flow = ({
   address.form.requestSubmit();
   const other = await until('the way back', () =>
     [...document.querySelectorAll('button')].find((b) => b.textContent === 'Other server'));
+  a11y.push(...(await scan('sign-in with the server bar')));
   other.click();
   address = await until('server form again', () => field('Address'));
   fill(address, invited ? typed : ${JSON.stringify(server)});
@@ -118,7 +137,23 @@ const flow = ({
     link !== '' && !report.includes(link);
   // Into the tray: the main process closes the window next.
   const tray = (await window.desktop.setPreferences({ closeToTray: true })).closeToTray;
-  return { violations: violations() - before, clean, tray, invitation: Boolean(filled && offered) };
+  // The settings, with those of the program, in both themes.
+  [...document.querySelectorAll('button, a')]
+    .find((item) => item.textContent.trim() === 'Settings' || item.getAttribute('aria-label') === 'Settings')
+    ?.click();
+  await until('the settings of the program', () => document.getElementById('desktop'));
+  for (const theme of ['light', 'dark']) {
+    choose(field('Theme'), theme);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    a11y.push(...(await scan('settings, ' + theme)));
+  }
+  return {
+    violations: violations() - before,
+    clean,
+    tray,
+    invitation: Boolean(filled && offered),
+    a11y,
+  };
 })()`;
 
 export interface SmokeFixture {
@@ -131,6 +166,8 @@ export interface SmokeFixture {
   invited: boolean;
   /** What the program has handed to the browser of the system. */
   opened: () => readonly string[];
+  /** Event streams open in the gateway. */
+  streams: () => number;
 }
 
 export async function runSmoke(
@@ -149,11 +186,15 @@ export async function runSmoke(
     result.outside === 'blocked';
   if (passed && fixture) {
     try {
+      // axe for the checks of accessibility; outside the page policy, like developer tools.
+      const axe = process.env.NEXUS_DESKTOP_SMOKE_AXE;
+      if (axe) await window.webContents.executeJavaScript(readFileSync(axe, 'utf8'));
       const steps = (await window.webContents.executeJavaScript(flow(fixture))) as {
         violations: number;
         clean: boolean;
         tray: boolean;
         invitation: boolean;
+        a11y: string[];
       };
       // The meeting has opened by itself after the call, once, and nothing else has.
       const opened = fixture.opened();
@@ -166,6 +207,8 @@ export async function runSmoke(
       const shown = !window.isDestroyed() && window.isVisible();
       const right = fixture.link ? opened[0] === fixture.link : isMeetingLink(opened[0]);
       result.flow = { ...steps, opened: opened.length, rightLink: right, hidden, shown };
+      const soak = await soakCycles(window, show, fixture.streams);
+      result.soak = soak;
       passed =
         steps.violations === 0 &&
         steps.clean &&
@@ -173,6 +216,8 @@ export async function runSmoke(
         steps.invitation &&
         hidden &&
         shown &&
+        steps.a11y.length === 0 &&
+        soak.streams === 1 &&
         opened.length === 1 &&
         right;
     } catch (error) {
@@ -182,4 +227,33 @@ export async function runSmoke(
   }
   console.log(`smoke ${passed ? 'passed' : 'FAILED'} ${JSON.stringify(result)}`);
   return passed ? 0 : 1;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Hidden and shown, and woken up, many times: each wake opens a new event stream. Afterwards one
+ * stream remains. The growth of the page's heap is reported, not judged: it has no fixed bound. */
+async function soakCycles(window: BrowserWindow, show: () => void, streams: () => number) {
+  const heap = () =>
+    window.webContents.executeJavaScript(
+      'performance.memory ? performance.memory.usedJSHeapSize : 0',
+    ) as Promise<number>;
+  const cycles = 30;
+  const before = await heap();
+  const started = performance.now();
+  for (let cycle = 0; cycle < cycles; cycle++) {
+    window.hide();
+    show();
+    window.webContents.send(channels.wake);
+    await sleep(100);
+  }
+  // Until the client has settled on one stream again, at most 15 seconds.
+  for (let waited = 0; waited < 15_000 && streams() !== 1; waited += 100) await sleep(100);
+  const after = await heap();
+  return {
+    cycles,
+    streams: streams(),
+    seconds: Math.round((performance.now() - started) / 100) / 10,
+    heapGrowthKiB: Math.round((after - before) / 1024),
+  };
 }

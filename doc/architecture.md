@@ -108,6 +108,11 @@ Meetings open in the browser of the system, never in the program's window.
   - the meeting has been handed to the browser once;
   - the diagnostics name no code or link;
   - with the tray chosen, closing hides the window, and showing brings it back;
+  - accessibility: axe (WCAG 2.2 A and AA, as in the checks of the library) finds nothing on the
+    server choice, on the sign-in with the server bar, and in the settings with the Desktop part, light
+    and dark;
+  - resources: after 30 rounds of hiding, showing and waking up, each of which opens the event
+    stream again, exactly one stream is open. The growth of the page's heap is reported, not judged;
   - the policy has blocked nothing. In the smoke nothing really opens. With
     `NEXUS_DESKTOP_SMOKE_SERVER`, `_CODE` and `_CONTACT` (`login:Display Name`) the same smoke runs
     against a real server, for example a local installation; another device has to accept the call. The smoke mode

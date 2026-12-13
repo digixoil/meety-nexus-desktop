@@ -100,6 +100,11 @@ export class Gateway {
     this.#meetings = meetings;
   }
 
+  /** Event streams that are open now. */
+  get openStreams() {
+    return this.#streams;
+  }
+
   async handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname.slice('/api/v1'.length);

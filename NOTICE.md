@@ -16,4 +16,4 @@ The program's icon (`assets/icon.png`) is the icon of Meety Nexus, from
 [meety-nexus](https://github.com/russlank/meety-nexus) (MIT).
 
 Used only for development and never shipped: TypeScript, Vite, Vitest, Testing Library, jsdom,
-ESLint, Prettier.
+ESLint, Prettier, axe-core (MPL 2.0).
