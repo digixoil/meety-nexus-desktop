@@ -90,6 +90,7 @@ const env = windows
 const started = spawn(executable, [], { env, stdio: 'ignore' });
 let exited = null;
 started.on('exit', (code, signal) => (exited = { code, signal }));
+started.on('error', (error) => (exited = { error: error.code ?? error.message }));
 await new Promise((resolve) => setTimeout(resolve, 10_000));
 const userData = windows
   ? join(profile, 'roaming', expected.productName)

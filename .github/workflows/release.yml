@@ -1,0 +1,79 @@
+# A tag vX.Y.Z (or vX.Y.Z-pre.N) makes the GitHub release, after the gates have passed on both
+# platforms:
+#   - the tag must name the version of package.json, and CHANGELOG.md must have its section
+#   - assets: the AppImage, the Windows setup (both not signed) and SHA256SUMS
+#   - notes: the section of CHANGELOG.md; a version with "-" is a pre-release
+# Installed programs learn of a new stable release from this page; they never download it.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: bash ci/check-version.sh "$GITHUB_REF_NAME"
+        shell: bash
+      - run: bash ci/gates.sh fast
+        shell: bash
+      - run: bash ci/gates.sh smoke
+        shell: bash
+      - run: bash ci/gates.sh package
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-${{ runner.os }}
+          path: |
+            release/*.AppImage
+            release/*.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # To create the release and upload its assets; nothing else.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          cd release
+          [ "$(ls ./*.AppImage ./*.exe | wc -l)" -eq 2 ] || { ls -l; echo "expected two installers"; exit 1; }
+          sha256sum ./*.AppImage ./*.exe | sed 's# \./# #' > SHA256SUMS
+          cat SHA256SUMS
+          {
+            ../ci/release-notes.sh "$version"
+            printf '\n---\n\nThe installers are not signed: Windows may warn before the setup starts. '
+            printf 'Compare them with `SHA256SUMS` (`sha256sum -c SHA256SUMS`).\n'
+          } > ../notes.md
+          prerelease=()
+          [[ "$version" == *-* ]] && prerelease=(--prerelease)
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file ../notes.md \
+            "${prerelease[@]}" ./*.AppImage ./*.exe SHA256SUMS

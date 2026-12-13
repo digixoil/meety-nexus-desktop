@@ -125,6 +125,13 @@ data in a folder "Meety Nexus Desktop", invitation scheme `meety-nexus-desktop`.
 - `scripts/check-package.mjs` checks the unpacked program: the archive's files and identity, no
   tracking identifiers of the project, the fuses, and a start with an empty profile that keeps
   running. CI builds and checks both installers and keeps them for a week.
+- `scripts/check-install.mjs` installs version A, starts it, installs B (one patch higher) over it as a
+  person does after a release, and starts B: the profile stays. On Windows the NSIS setups run
+  silently for the user, the scheme must be registered, and the uninstaller removes the program but
+  keeps the profile. On Linux the AppImage is replaced in its folder.
+- A tag `vX.Y.Z` builds, checks and packs on both platforms and makes the GitHub release with the
+  installers, `SHA256SUMS` and the changelog section (`.github/workflows/release.yml`); the tag must
+  name the version of `package.json` (`ci/check-version.sh`).
 
 ## Checks
 

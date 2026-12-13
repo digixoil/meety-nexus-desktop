@@ -25,6 +25,7 @@ npm start                 # build, then open the program
 | `npm run smoke`        | starts the built program against a stand-in for Nexus; it signs in, calls, checks itself and ends |
 | `npm run package`      | the installer of this platform in `release/`: AppImage on Linux, NSIS setup on Windows (unsigned) |
 | `ci/gates.sh package`  | the installer and a check of the packaged program: contents, identity, fuses, a start             |
+| `ci/gates.sh install`  | version A installed, then B over it as after an update, both started; on Windows also uninstalled |
 | `ci/gates.sh`          | all of it, as the pipelines run it (`fast`, `smoke`, or both)                                     |
 
 The smoke needs a graphical session. On Linux without one, `ci/gates.sh smoke` starts Xvfb if it is

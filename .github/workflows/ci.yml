@@ -32,7 +32,8 @@ jobs:
       - run: bash ci/gates.sh smoke
         shell: bash
 
-  # The installer of each platform (unsigned), checked, and kept for a week for trying it out.
+  # The installer of each platform (unsigned), checked; version A installed and B over it; the
+  # installers kept for a week for trying them out.
   package:
     needs: gates
     strategy:
@@ -50,6 +51,8 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: bash ci/gates.sh package
+        shell: bash
+      - run: bash ci/gates.sh install
         shell: bash
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
