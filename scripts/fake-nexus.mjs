@@ -8,6 +8,7 @@ export const meetingLink = 'https://meet.example.test/r/smoke-room';
 const token = `smoke-${randomUUID()}`;
 const me = { id: randomUUID(), loginName: 'ada', displayName: 'Ada Smoke' };
 const other = { id: randomUUID(), loginName: 'bea', displayName: 'Bea Smoke' };
+export const smokeContact = `${other.loginName}:${other.displayName}`;
 const device = { id: randomUUID(), name: 'Desktop' };
 
 export function startFakeNexus() {
@@ -60,7 +61,9 @@ export function startFakeNexus() {
         case 'GET /calls':
           return send(response, 200, { revision, calls: [], more: false, newMissed: 0 });
         case 'GET /users':
-          return send(response, 200, { users: [] });
+          return send(response, 200, {
+            users: url.searchParams.get('search') === other.loginName ? [other] : [],
+          });
         case 'POST /calls': {
           const order = JSON.parse(body || '{}');
           current = {

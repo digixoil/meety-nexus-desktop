@@ -61,5 +61,7 @@ Meetings open in the browser of the system, never in the program's window.
   its functions, the policy has blocked nothing, the API goes through the gateway, other addresses
   are blocked. Then, against a stand-in for Nexus (`scripts/fake-nexus.mjs`), it chooses the
   server, signs in with a code, calls, and checks that the meeting has been handed to the browser
-  once and that the policy has blocked nothing. In the smoke nothing really opens. The smoke mode
+  once and that the policy has blocked nothing. In the smoke nothing really opens. With
+  `NEXUS_DESKTOP_SMOKE_SERVER`, `_CODE` and `_CONTACT` (`login:Display Name`) the same smoke runs
+  against a real server, for example a local installation; another device has to accept the call. The smoke mode
   works only in unpacked builds.

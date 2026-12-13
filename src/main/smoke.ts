@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron';
+import { isMeetingLink } from './meetings.js';
 
 /** A short check of the running program for the gates. First: the window has started, has no Node
  * and only its bridge, keeps its page policy, reaches the gateway and nothing else. Then, against a
@@ -11,12 +12,14 @@ export function smokeProfile(packaged: boolean) {
   return !packaged && process.env.NEXUS_DESKTOP_SMOKE === '1' && folder ? folder : null;
 }
 
-/** The stand-in server, its code and the link of its meeting, if the smoke has one. */
+/** The server of the smoke, a code for it, whom to call (`login:Display Name`), and the link of
+ * the meeting if it is known before (the stand-in's). */
 export function smokeServer() {
   const server = process.env.NEXUS_DESKTOP_SMOKE_SERVER;
   const code = process.env.NEXUS_DESKTOP_SMOKE_CODE;
-  const link = process.env.NEXUS_DESKTOP_SMOKE_LINK;
-  return server && code && link ? { server, code, link } : null;
+  const [login, name] = (process.env.NEXUS_DESKTOP_SMOKE_CONTACT ?? '').split(':');
+  const link = process.env.NEXUS_DESKTOP_SMOKE_LINK || null;
+  return server && code && login && name ? { server, code, login, name, link } : null;
 }
 
 const helpers = `
@@ -31,7 +34,8 @@ const helpers = `
   };
   const field = (name) =>
     [...document.querySelectorAll('label')]
-      .find((label) => label.textContent.trim().startsWith(name))?.control;
+      .find((label) => label.textContent.trim().startsWith(name))?.control ??
+    document.querySelector('input[aria-label="' + name + '"]');
   const fill = (input, value) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -63,7 +67,12 @@ const basics = `(async () => {
   };
 })()`;
 
-const flow = (server: string, code: string) => `(async () => {
+const flow = ({
+  server,
+  code,
+  login,
+  name,
+}: Omit<SmokeFixture, 'link' | 'opened'>) => `(async () => {
   ${helpers}
   const violations = () => Number(document.body.dataset.policyViolations ?? '0');
   const before = violations();
@@ -73,20 +82,25 @@ const flow = (server: string, code: string) => `(async () => {
   const codeField = await until('sign-in form', () => field('Code'));
   fill(codeField, ${JSON.stringify(code)});
   codeField.form.requestSubmit();
-  const call = await until('a contact to call', () => {
-    const button = document.querySelector('[aria-label="Audio call to Bea Smoke"]');
+  fill(await until('the search', () => field('Find people')), ${JSON.stringify(login)});
+  const call = await until('somebody to call', () => {
+    const button = document.querySelector(${JSON.stringify(`[aria-label="Audio call to ${name}"]`)});
     return button && !button.disabled ? button : null;
   });
   call.click();
+  // A real server waits for the other device to accept, and for the meeting.
   await until('the meeting link', () =>
-    [...document.querySelectorAll('a')].find((a) => a.textContent.includes('Open meeting')));
+    [...document.querySelectorAll('a')].find((a) => a.textContent.includes('Open meeting')), 90000);
   return { violations: violations() - before };
 })()`;
 
 export interface SmokeFixture {
   server: string;
   code: string;
-  link: string;
+  login: string;
+  name: string;
+  /** `null`: any meeting link will do. */
+  link: string | null;
   /** What the program has handed to the browser of the system. */
   opened: () => readonly string[];
 }
@@ -102,13 +116,14 @@ export async function runSmoke(window: BrowserWindow, fixture: SmokeFixture | nu
     result.outside === 'blocked';
   if (passed && fixture) {
     try {
-      const steps = (await window.webContents.executeJavaScript(
-        flow(fixture.server, fixture.code),
-      )) as { violations: number };
+      const steps = (await window.webContents.executeJavaScript(flow(fixture))) as {
+        violations: number;
+      };
       // The meeting has opened by itself after the call, once, and nothing else has.
       const opened = fixture.opened();
-      result.flow = { ...steps, opened: opened.length, rightLink: opened[0] === fixture.link };
-      passed = steps.violations === 0 && opened.length === 1 && opened[0] === fixture.link;
+      const right = fixture.link ? opened[0] === fixture.link : isMeetingLink(opened[0]);
+      result.flow = { ...steps, opened: opened.length, rightLink: right };
+      passed = steps.violations === 0 && opened.length === 1 && right;
     } catch (error) {
       result.flow = String(error);
       passed = false;

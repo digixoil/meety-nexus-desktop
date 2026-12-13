@@ -8,20 +8,24 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { meetingLink, smokeCode, startFakeNexus } from './fake-nexus.mjs';
+import { meetingLink, smokeCode, smokeContact, startFakeNexus } from './fake-nexus.mjs';
 
 const electron = createRequire(import.meta.url)('electron');
 const profile = mkdtempSync(join(tmpdir(), 'nexus-desktop-smoke-'));
-const nexus = await startFakeNexus();
+// Another server, for example a local installation of Nexus: NEXUS_DESKTOP_SMOKE_SERVER, _CODE and
+// _CONTACT (login:Display Name). Otherwise the stand-in.
+const real = process.env.NEXUS_DESKTOP_SMOKE_SERVER;
+const nexus = real ? null : await startFakeNexus();
 const started = performance.now();
 const child = spawn(electron, ['.'], {
   env: {
     ...process.env,
     NEXUS_DESKTOP_SMOKE: '1',
     NEXUS_DESKTOP_PROFILE: profile,
-    NEXUS_DESKTOP_SMOKE_SERVER: nexus.origin,
-    NEXUS_DESKTOP_SMOKE_CODE: smokeCode,
-    NEXUS_DESKTOP_SMOKE_LINK: meetingLink,
+    NEXUS_DESKTOP_SMOKE_SERVER: real ?? nexus.origin,
+    NEXUS_DESKTOP_SMOKE_CODE: real ? process.env.NEXUS_DESKTOP_SMOKE_CODE : smokeCode,
+    NEXUS_DESKTOP_SMOKE_CONTACT: real ? process.env.NEXUS_DESKTOP_SMOKE_CONTACT : smokeContact,
+    NEXUS_DESKTOP_SMOKE_LINK: real ? '' : meetingLink,
   },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
@@ -31,12 +35,12 @@ child.stdout.on('data', (chunk) => {
   process.stdout.write(chunk);
 });
 const timer = setTimeout(() => {
-  console.error('smoke: no result within 60 seconds');
+  console.error('smoke: no result within 150 seconds');
   child.kill();
-}, 60_000);
+}, 150_000);
 child.on('exit', (code) => {
   clearTimeout(timer);
-  nexus.close();
+  nexus?.close();
   rmSync(profile, { recursive: true, force: true });
   const passed = code === 0 && output.includes('smoke passed');
   console.log(
