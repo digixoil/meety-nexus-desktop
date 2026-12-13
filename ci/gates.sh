@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Quality gates of the desktop client, the same locally and in the pipelines.
-#   ci/gates.sh fast     vendored packages, install, format, lint, types, unit tests, build, audit
+#   ci/gates.sh fast     install, format, lint, types, unit tests, build, audit
 #                        (needs Node only)
 #   ci/gates.sh smoke    starts the built program once and lets it check itself; needs a graphical
 #                        session (on Linux without one, Xvfb is started if it is installed)
@@ -12,8 +12,6 @@ what="${1:-all}"
 step() { printf '\n==== %s\n' "$1"; }
 
 fast() {
-  step "vendored packages"
-  (cd vendor && sha256sum -c SHA256SUMS)
   step "install"
   npm ci --no-audit --no-fund
   step "format, lint, types"

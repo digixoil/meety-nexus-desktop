@@ -28,7 +28,9 @@ npm start                 # build, then open the program
 The smoke needs a graphical session. On Linux without one, `ci/gates.sh smoke` starts Xvfb if it is
 installed; `ci/gates.sh` runs it in the Playwright image through Docker.
 
-Development builds use a packed client package from `vendor/` ([vendor/README.md](vendor/README.md)).
+The client package `@meety-labs/nexus-client` comes from a
+[Meety Nexus release](https://github.com/russlank/meety-nexus/releases), pinned by its address and
+checked by the hash in `package-lock.json`, like `@meety-labs/ui`.
 
 How the program is built and kept safe: [doc/architecture.md](doc/architecture.md).
 

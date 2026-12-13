@@ -13,7 +13,7 @@ const only = (part, forbidden, message) => ({
 });
 
 export default tseslint.config(
-  { ignores: ['build', 'release', 'vendor'] },
+  { ignores: ['build', 'release'] },
   {
     files: ['**/*.{ts,tsx,cts}'],
     extends: [js.configs.recommended, ...tseslint.configs.strict],
