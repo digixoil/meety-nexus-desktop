@@ -6,6 +6,7 @@ import {
   BrowserWindow,
   ipcMain,
   net,
+  Notification,
   powerMonitor,
   protocol,
   safeStorage,
@@ -24,7 +25,7 @@ import {
   type SelectServerResult,
 } from '../shared/bridge.js';
 import { serveApp } from './app-protocol.js';
-import { defaultLimits, Gateway } from './gateway.js';
+import { defaultLimits, Gateway, readLimited } from './gateway.js';
 import {
   atLoginArgument,
   autostartEntry,
@@ -36,7 +37,8 @@ import { Meetings } from './meetings.js';
 import { Preferences } from './preferences.js';
 import { Presence } from './presence.js';
 import { Profile, type Vault } from './profile.js';
-import { runSmoke, smokeProfile, smokeServer } from './smoke.js';
+import { runSmoke, smokeProfile, smokeServer, smokeUpdates } from './smoke.js';
+import { releasePage, releasesFeed, Updates } from './updates.js';
 import { createMainWindow, protectSession } from './window.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -159,9 +161,58 @@ async function start() {
 
   // In the smoke nothing opens; the smoke looks at what would have.
   const opened: string[] = [];
-  const meetings = new Meetings((link) =>
-    smoke ? opened.push(link) : void shell.openExternal(link),
+  const announced: string[] = [];
+  const openExternal = (address: string) =>
+    smoke ? opened.push(address) : void shell.openExternal(address);
+
+  // New versions: asked of the releases of this program only, in a session of its own, without
+  // anything of the Nexus sign-in. Installed builds only; the smoke brings a stand-in.
+  const feed = smoke ? smokeUpdates() : app.isPackaged ? releasesFeed : null;
+  const updateSession = session.fromPartition('updates', { cache: false });
+  const updates = new Updates(
+    {
+      installed: version,
+      async ask() {
+        const answer = await updateSession.fetch(feed ?? '', {
+          headers: {
+            Accept: 'application/vnd.github+json',
+            'User-Agent': `meety-nexus-desktop/${version}`,
+          },
+          redirect: 'error',
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (answer.status === 404) return { status: 404, body: null };
+        if (answer.status !== 200) return null;
+        const text = new TextDecoder().decode(await readLimited(answer.body, 256 * 1024));
+        return { status: 200, body: JSON.parse(text) as unknown };
+      },
+      now: () => Date.now(),
+      later: (ms, run) => {
+        const timer = setTimeout(run, ms);
+        return () => clearTimeout(timer);
+      },
+      random: () => Math.random(),
+      announce: (newer) => {
+        if (smoke || !Notification.isSupported()) {
+          announced.push(newer);
+          return;
+        }
+        const note = new Notification({
+          title: 'Update available',
+          body: `Meety Nexus Desktop ${newer}`,
+        });
+        note.on('click', () => openExternal(releasePage(newer)));
+        note.show();
+      },
+      onChange: (state) => {
+        if (window && listening) window.webContents.send(channels.updates, state);
+      },
+    },
+    feed !== null,
   );
+  updates.enable(preferences.current.checkUpdates);
+  app.on('before-quit', () => updates.stop());
+  const meetings = new Meetings((link) => void openExternal(link));
   const gateway = new Gateway(
     profile,
     (input, init) => net.fetch(String(input), init),
@@ -205,6 +256,7 @@ async function start() {
       preferences: preferences.current,
       startAtLoginSupported: login.supported,
       invitation: offered,
+      updates: updates.state,
     };
   });
   handle(channels.selectServer, async (text): Promise<SelectServerResult> => {
@@ -227,12 +279,14 @@ async function start() {
       typeof change === 'object' && change !== null ? (change as Record<string, unknown>) : {};
     const next: Partial<DesktopPreferences> = {};
     if (typeof asked.closeToTray === 'boolean') next.closeToTray = asked.closeToTray;
+    if (typeof asked.checkUpdates === 'boolean') next.checkUpdates = asked.checkUpdates;
     if (typeof asked.startAtLogin === 'boolean' && login.supported) {
       await login.set(asked.startAtLogin).catch(() => undefined);
       next.startAtLogin = await login.isOn().catch(() => false);
     }
     const result = await preferences.change(next);
     presence.setTray(result.closeToTray);
+    updates.enable(result.checkUpdates);
     return result;
   });
   handle(channels.showWindow, async () => showWindow());
@@ -249,12 +303,21 @@ async function start() {
           : ''),
       `Tray: ${preferences.current.closeToTray ? 'on' : 'off'}`,
       `Start at login: ${login.supported ? (preferences.current.startAtLogin ? 'on' : 'off') : 'not available'}`,
+      `Updates: ${updates.state.status === 'unsupported' ? 'not available' : `${preferences.current.checkUpdates ? 'on' : 'off'}, ${updates.state.status}`}`,
       '',
     ].join('\n'),
   );
   handle(channels.expectMeeting, async () => meetings.expect());
   handle(channels.cancelMeeting, async () => meetings.cancel());
-  powerMonitor.on('resume', () => window?.webContents.send(channels.wake));
+  handle(channels.checkUpdates, async () => void updates.check());
+  handle(channels.openUpdate, async () => {
+    const newer = updates.state.version;
+    if (newer !== null) openExternal(releasePage(newer));
+  });
+  powerMonitor.on('resume', () => {
+    window?.webContents.send(channels.wake);
+    updates.wake();
+  });
 
   window = createMainWindow({
     preload: join(build, 'preload', 'index.cjs'),
@@ -277,7 +340,12 @@ async function start() {
     app.exit(
       await runSmoke(
         window,
-        fixture && { ...fixture, opened: () => opened, streams: () => gateway.openStreams },
+        fixture && {
+          ...fixture,
+          opened: () => opened,
+          streams: () => gateway.openStreams,
+          announced: () => announced,
+        },
         { show: showWindow },
       ),
     );

@@ -22,5 +22,7 @@ All notable changes are listed here. The format follows
 - When the server does not answer at the start: "Try again", and another server (after a
   confirmation while perhaps still signed in).
 - Installers: an AppImage for Linux and a setup for Windows (x64), not signed.
+- New versions: installed builds look for them and say so, with the release page; nothing is
+  downloaded or installed by itself. Can be turned off in Settings → Desktop.
 - Checks: unit tests, a smoke test of the built program (with accessibility and open streams after
   many wake-ups), gates for local use and the pipelines.

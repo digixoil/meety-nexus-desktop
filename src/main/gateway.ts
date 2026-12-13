@@ -45,7 +45,8 @@ const problem = (status: number, type: string, headers: Record<string, string> =
 class TooLong extends Error {}
 
 /** Reads a body up to `limit` bytes; cancels it as soon as it is longer. */
-async function readLimited(
+/** The body, at most `limit` bytes; more throws. */
+export async function readLimited(
   body: ReadableStream<Uint8Array> | null,
   limit: number,
 ): Promise<Uint8Array<ArrayBuffer>> {

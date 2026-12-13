@@ -95,6 +95,22 @@ Meetings open in the browser of the system, never in the program's window.
 - When the server answers that the device is unknown, or the device signs out, the token is
   forgotten. Each change ends all requests and streams of the sign-in before.
 
+## New versions
+
+`src/main/updates.ts`, in the main process only. An installed build looks for a newer version 20 to 60
+seconds after the start, then about every 8 hours, and after sleep when a check fell due; after a
+failure again in 30 minutes, doubling up to 8 hours. One check at a time. "Check for updates" in
+Settings → Desktop turns it off; "Check now" asks at once.
+
+- It asks only `api.github.com/repos/russlank/meety-nexus-desktop/releases/latest`, in a session of its
+  own without cookies or cache, with no redirects, at most 256 KiB, nothing of the Nexus sign-in. A
+  development build does not ask.
+- Only a stable version newer than the installed one counts; drafts and pre-releases do not.
+- It never downloads or installs: the builds are not signed, so the program cannot verify a download
+  as the publisher's. It tells once per version (a notification, and the line in Settings) and opens
+  the release page, built from the version, never from an address in the answer. The person
+  installs the new version over the old one; the profile stays.
+
 ## Packages
 
 `electron-builder.json` makes an AppImage on Linux and an NSIS setup on Windows (x64, per user, not
@@ -112,8 +128,9 @@ data in a folder "Meety Nexus Desktop", invitation scheme `meety-nexus-desktop`.
 
 ## Checks
 
-- Unit tests (`test/`): addresses and invitation links, profile, preferences, start at login on
-  Linux, gateway, meetings, invitations, the own pages, the bridge.
+- Unit tests (`test/`): addresses and invitation links, profile, preferences, new versions, the
+  Desktop settings, start at login on Linux, gateway, meetings, invitations, the own pages, the
+  bridge.
 - The smoke (`scripts/smoke.mjs`, `src/main/smoke.ts`) starts the built program with a profile of
   its own and checks from inside: the page has loaded, Node is out of reach, the bridge has exactly
   its functions, the policy has blocked nothing, the API goes through the gateway, other addresses
@@ -128,6 +145,8 @@ data in a folder "Meety Nexus Desktop", invitation scheme `meety-nexus-desktop`.
     and dark;
   - resources: after 30 rounds of hiding, showing and waking up, each of which opens the event
     stream again, exactly one stream is open. The growth of the page's heap is reported, not judged;
+  - asked for new versions, a stand-in feed offers one: it is told once, and the page opened is that
+    of the version, not the address in the answer;
   - the policy has blocked nothing. In the smoke nothing really opens. With
     `NEXUS_DESKTOP_SMOKE_SERVER`, `_CODE` and `_CONTACT` (`login:Display Name`) the same smoke runs
     against a real server, for example a local installation; another device has to accept the call. The smoke mode

@@ -22,7 +22,11 @@ describe('preferences', () => {
     expect(await preferences.load()).toEqual(defaultPreferences);
     await preferences.change({ closeToTray: true });
     const next = new Preferences(file);
-    expect(await next.load()).toEqual({ closeToTray: true, startAtLogin: false });
+    expect(await next.load()).toEqual({
+      closeToTray: true,
+      startAtLogin: false,
+      checkUpdates: true,
+    });
     if (process.platform !== 'win32') {
       expect((await stat(file)).mode & 0o777).toBe(0o600);
     }
@@ -45,7 +49,15 @@ describe('preferences', () => {
       startAtLogin: true,
       other: true,
     } as never);
-    expect(changed).toEqual({ closeToTray: false, startAtLogin: true });
+    expect(changed).toEqual({ closeToTray: false, startAtLogin: true, checkUpdates: true });
+  });
+
+  it('checks for updates unless turned off, also with a file from before the setting', async () => {
+    const file = join(folder, 'preferences.json');
+    await writeFile(file, '{"version":1,"closeToTray":true,"startAtLogin":false}');
+    expect((await new Preferences(file).load()).checkUpdates).toBe(true);
+    await new Preferences(file).change({ checkUpdates: false });
+    expect((await new Preferences(file).load()).checkUpdates).toBe(false);
   });
 });
 

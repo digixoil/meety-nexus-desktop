@@ -1,7 +1,11 @@
 import type { DesktopPreferences } from '../shared/bridge.js';
 import { PrivateFile } from './files.js';
 
-export const defaultPreferences: DesktopPreferences = { closeToTray: false, startAtLogin: false };
+export const defaultPreferences: DesktopPreferences = {
+  closeToTray: false,
+  startAtLogin: false,
+  checkUpdates: true,
+};
 
 export class Preferences {
   readonly #file: PrivateFile;
@@ -21,10 +25,12 @@ export class Preferences {
       const text = await this.#file.read();
       const stored: unknown = text === null ? null : JSON.parse(text);
       if (typeof stored === 'object' && stored !== null) {
-        const { closeToTray, startAtLogin } = stored as Record<string, unknown>;
+        const { closeToTray, startAtLogin, checkUpdates } = stored as Record<string, unknown>;
         this.#current = {
           closeToTray: closeToTray === true,
           startAtLogin: startAtLogin === true,
+          // On unless turned off: also for a file written before the setting existed.
+          checkUpdates: checkUpdates !== false,
         };
       }
     } catch {

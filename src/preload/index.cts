@@ -2,7 +2,7 @@
 // nothing but `electron`, so the channel names are repeated here; `src/shared/bridge.ts` holds them
 // and the types, and a test compares both.
 import electron = require('electron');
-import type { DesktopBridge } from '../shared/bridge.js';
+import type { DesktopBridge, UpdateState } from '../shared/bridge.js';
 
 const { contextBridge, ipcRenderer } = electron;
 
@@ -17,6 +17,9 @@ const channels = {
   diagnostics: 'desktop:diagnostics',
   invitation: 'desktop:invitation',
   wake: 'desktop:wake',
+  updates: 'desktop:updates',
+  checkUpdates: 'desktop:check-updates',
+  openUpdate: 'desktop:open-update',
 } as const;
 
 const bridge: DesktopBridge = {
@@ -42,6 +45,17 @@ const bridge: DesktopBridge = {
     ipcRenderer.on(channels.wake, wake);
     return () => {
       ipcRenderer.removeListener(channels.wake, wake);
+    };
+  },
+  checkUpdates: () => void ipcRenderer.invoke(channels.checkUpdates),
+  openUpdate: () => void ipcRenderer.invoke(channels.openUpdate),
+  onUpdates: (listener) => {
+    const changed = (_event: unknown, state: unknown) => {
+      if (typeof state === 'object' && state !== null) listener(state as UpdateState);
+    };
+    ipcRenderer.on(channels.updates, changed);
+    return () => {
+      ipcRenderer.removeListener(channels.updates, changed);
     };
   },
 };

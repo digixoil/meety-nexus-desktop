@@ -1,6 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, ErrorMessage, ItemRow, SectionHeading, Switch } from '@meety-labs/ui';
-import type { DesktopBridge, DesktopPreferences, DesktopState } from '../shared/bridge';
+import type {
+  DesktopBridge,
+  DesktopPreferences,
+  DesktopState,
+  UpdateState,
+} from '../shared/bridge';
+
+const updateTexts: Record<UpdateState['status'], string> = {
+  unsupported: '',
+  idle: 'Not checked yet.',
+  checking: 'Checking…',
+  upToDate: 'Up to date.',
+  available: 'A new version is available.',
+  failed: 'Could not check.',
+};
 
 /** The program's own settings, on the Settings page of the client, before "About". */
 export function DesktopSettings({ bridge, state }: { bridge: DesktopBridge; state: DesktopState }) {
@@ -8,6 +22,8 @@ export function DesktopSettings({ bridge, state }: { bridge: DesktopBridge; stat
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [copied, setCopied] = useState(false);
+  const [updates, setUpdates] = useState(state.updates);
+  useEffect(() => bridge.onUpdates(setUpdates), [bridge]);
 
   const change = (wanted: Partial<DesktopPreferences>) => {
     setBusy(true);
@@ -57,6 +73,42 @@ export function DesktopSettings({ bridge, state }: { bridge: DesktopBridge; stat
           />
         }
       />
+      {updates.status !== 'unsupported' && (
+        <>
+          <ItemRow
+            title="Check for updates"
+            meta="Tells you about a new version; you install it from its page."
+            labelFor="updates"
+            trailing={
+              <Switch
+                id="updates"
+                checked={preferences.checkUpdates}
+                disabled={busy}
+                onChange={({ target }) => change({ checkUpdates: target.checked })}
+              />
+            }
+          />
+          <ItemRow
+            title={
+              updates.status === 'available' && updates.version
+                ? `Version ${updates.version} is available.`
+                : updateTexts[updates.status]
+            }
+            trailing={
+              updates.status === 'available' ? (
+                <Button onClick={() => bridge.openUpdate()}>Get it</Button>
+              ) : (
+                <Button
+                  disabled={updates.status === 'checking'}
+                  onClick={() => bridge.checkUpdates()}
+                >
+                  Check now
+                </Button>
+              )
+            }
+          />
+        </>
+      )}
       <ItemRow
         title="Diagnostics"
         meta="Versions and state, without codes or links."

@@ -38,6 +38,15 @@ export function startFakeNexus() {
     let body = '';
     request.on('data', (chunk) => (body += chunk));
     request.on('end', () => {
+      // A stand-in for the release feed on GitHub; the address in it must not be followed.
+      if (route === 'GET /releases/latest') {
+        return send(response, 200, {
+          tag_name: 'v99.0.0',
+          draft: false,
+          prerelease: false,
+          html_url: 'https://example.invalid/not-the-release-page',
+        });
+      }
       if (route === 'POST /devices') {
         const { code } = JSON.parse(body || '{}');
         return code === smokeCode

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { BrowserWindow } from 'electron';
 import { channels } from '../shared/bridge.js';
 import { isMeetingLink } from './meetings.js';
+import { releasePage } from './updates.js';
 
 /** A short check of the running program for the gates. First: the window has started, has no Node
  * and only its bridge, keeps its page policy, reaches the gateway and nothing else. Then, against a
@@ -25,6 +26,14 @@ export function smokeServer() {
   const invited = process.env.NEXUS_DESKTOP_SMOKE_INVITED === '1';
   return server && code && login && name ? { server, code, login, name, link, invited } : null;
 }
+
+/** A stand-in for the release feed, so that a development build looks for new versions. */
+export function smokeUpdates() {
+  return process.env.NEXUS_DESKTOP_SMOKE_UPDATES || null;
+}
+
+/** The newer version that the stand-in offers. */
+const offeredVersion = '99.0.0';
 
 const helpers = `
   const until = async (what, test, ms = 15000) => {
@@ -168,6 +177,8 @@ export interface SmokeFixture {
   opened: () => readonly string[];
   /** Event streams open in the gateway. */
   streams: () => number;
+  /** Newer versions that the program has told about. */
+  announced: () => readonly string[];
 }
 
 export async function runSmoke(
@@ -180,7 +191,7 @@ export async function runSmoke(
     result.ready === true &&
     result.node === 'undefined undefined' &&
     result.bridge ===
-      'cancelMeeting,diagnostics,expectMeeting,forgetServer,onInvitation,onWake,selectServer,setPreferences,showWindow,state' &&
+      'cancelMeeting,checkUpdates,diagnostics,expectMeeting,forgetServer,onInvitation,onUpdates,onWake,openUpdate,selectServer,setPreferences,showWindow,state' &&
     result.violations === 0 &&
     result.api === 400 &&
     result.outside === 'blocked';
@@ -197,7 +208,7 @@ export async function runSmoke(
         a11y: string[];
       };
       // The meeting has opened by itself after the call, once, and nothing else has.
-      const opened = fixture.opened();
+      const opened = [...fixture.opened()];
       // Closed with the tray chosen: hidden, not gone; "Show" brings it back.
       window.close();
       await new Promise((resolve) => setTimeout(resolve, 300));
@@ -209,6 +220,8 @@ export async function runSmoke(
       result.flow = { ...steps, opened: opened.length, rightLink: right, hidden, shown };
       const soak = await soakCycles(window, show, fixture.streams);
       result.soak = soak;
+      const update = smokeUpdates() ? await updateCheck(window, fixture) : null;
+      result.update = update;
       passed =
         steps.violations === 0 &&
         steps.clean &&
@@ -219,7 +232,8 @@ export async function runSmoke(
         steps.a11y.length === 0 &&
         soak.streams === 1 &&
         opened.length === 1 &&
-        right;
+        right &&
+        (update === null || update.passed);
     } catch (error) {
       result.flow = String(error);
       passed = false;
@@ -255,5 +269,37 @@ async function soakCycles(window: BrowserWindow, show: () => void, streams: () =
     streams: streams(),
     seconds: Math.round((performance.now() - started) / 100) / 10,
     heapGrowthKiB: Math.round((after - before) / 1024),
+  };
+}
+
+/** On request: the stand-in offers a newer version, the program says so once, and opens the page
+ * of that version, built from the version and not from the address in the answer. */
+async function updateCheck(window: BrowserWindow, fixture: SmokeFixture) {
+  const before = fixture.opened().length;
+  const state = (await window.webContents.executeJavaScript(`(async () => {
+    window.desktop.checkUpdates();
+    const deadline = Date.now() + 10000;
+    for (;;) {
+      const { updates } = await window.desktop.state();
+      if (updates.status === 'available' || updates.status === 'failed' || Date.now() > deadline) {
+        window.desktop.openUpdate();
+        return updates;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  })()`)) as { status: string; version: string | null };
+  await sleep(300);
+  const opened = fixture.opened().slice(before);
+  return {
+    status: state.status,
+    version: state.version,
+    announced: fixture.announced().join(','),
+    opened: opened.join(','),
+    passed:
+      state.status === 'available' &&
+      state.version === offeredVersion &&
+      fixture.announced().join(',') === offeredVersion &&
+      opened.length === 1 &&
+      opened[0] === releasePage(offeredVersion),
   };
 }

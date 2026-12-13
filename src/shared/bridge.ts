@@ -1,13 +1,27 @@
 /** What the window may ask of the main process. Nothing else crosses: no file system, no shell, no
  * addresses to open (only meetings the server named), and never the device token. */
 
-/** What the person has chosen for this program on this computer. Everything is off at first. */
+/** What the person has chosen for this program on this computer. Off at first, except the check
+ * for new versions. */
 export interface DesktopPreferences {
   /** Closing the window keeps the program running in the tray, where calls still ring. */
   closeToTray: boolean;
   /** The program starts when the person signs in to the computer: in the tray if `closeToTray`
    * is on, otherwise with its window. */
   startAtLogin: boolean;
+  /** Looks for a newer version now and then (installed builds only). */
+  checkUpdates: boolean;
+}
+
+/** The last look for a newer version. Nothing is downloaded: a new version is installed from its
+ * release page. */
+export interface UpdateState {
+  /** `unsupported`: a development build. `idle`: not looked yet. */
+  status: 'unsupported' | 'idle' | 'checking' | 'upToDate' | 'available' | 'failed';
+  /** The newer version, when there is one. */
+  version: string | null;
+  /** When the last answer came, in milliseconds since 1970. */
+  checkedAt: number | null;
 }
 
 export interface DesktopState {
@@ -23,6 +37,7 @@ export interface DesktopState {
   startAtLoginSupported: boolean;
   /** An invitation from a link that started the program (`https://host/#code=…`), once. */
   invitation: string | null;
+  updates: UpdateState;
 }
 
 export type SelectServerResult =
@@ -49,6 +64,12 @@ export interface DesktopBridge {
   onInvitation(listener: (invitation: string) => void): () => void;
   /** The computer has slept. Returns what stops listening. */
   onWake(listener: () => void): () => void;
+  /** Looks for a newer version now. */
+  checkUpdates(): void;
+  /** Opens the release page of the newer version in the browser of the system. */
+  openUpdate(): void;
+  /** The update state has changed. Returns what stops listening. */
+  onUpdates(listener: (state: UpdateState) => void): () => void;
 }
 
 /** The names of the channels between window and main process. */
@@ -63,6 +84,9 @@ export const channels = {
   diagnostics: 'desktop:diagnostics',
   invitation: 'desktop:invitation',
   wake: 'desktop:wake',
+  updates: 'desktop:updates',
+  checkUpdates: 'desktop:check-updates',
+  openUpdate: 'desktop:open-update',
 } as const;
 
 /** The scheme and host of the window's own pages: they come from the program, not from a server. */
