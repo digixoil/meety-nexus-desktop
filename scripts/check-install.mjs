@@ -44,6 +44,17 @@ async function startAndStop(command, env, what) {
     spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { timeout: 60_000 });
   else process.kill(-child.pid, 'SIGTERM');
   await sleep(3_000);
+  // A process left over makes the next setup wait for it to close.
+  if (windows) {
+    const listed = spawnSync(
+      'tasklist',
+      ['/fi', 'imagename eq meety-nexus-desktop.exe', '/fo', 'csv', '/nh'],
+      { encoding: 'utf8', timeout: 60_000 },
+    ).stdout;
+    const left = (listed ?? '').split('\n').filter((line) => line.includes('meety-nexus-desktop'));
+    if (left.length > 0)
+      fail(`${what} left ${left.length} process(es) running after it was stopped`);
+  }
 }
 
 /** The choices of the person, written while A was installed; B must read them, not reset them. */
