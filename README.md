@@ -3,7 +3,19 @@
 The desktop client for [Meety Nexus](https://github.com/russlank/meety-nexus): calls between the
 people of a Nexus server, in a window of its own. Windows and Linux (x64) first.
 
-Not released yet. The version in development is `0.1.0-dev`.
+## Install
+
+Download from the [releases](https://github.com/russlank/meety-nexus-desktop/releases) and compare
+with `SHA256SUMS` (`sha256sum -c SHA256SUMS --ignore-missing`).
+
+- **Windows**: run `meety-nexus-desktop-setup-<version>-x64.exe`. It installs for you only, without
+  administrator rights. The setup is not signed, so SmartScreen may warn: "More info", then "Run
+  anyway". Uninstall in Settings → Apps; your settings stay.
+- **Linux**: `chmod +x meety-nexus-desktop-<version>-x86_64.AppImage`, then start it. To update,
+  replace the file.
+
+The program looks for new versions and shows them in Settings → Desktop; it does not install them.
+Known limits of each version are in the [changelog](CHANGELOG.md).
 
 ## Development
 

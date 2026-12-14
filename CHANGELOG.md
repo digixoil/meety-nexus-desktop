@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-14
+
 ### Added
 
 - The window shows the communication client of a Nexus server: choose a server, sign in with a code,
@@ -26,3 +28,12 @@ All notable changes are listed here. The format follows
   downloaded or installed by itself. Can be turned off in Settings → Desktop.
 - Checks: unit tests, a smoke test of the built program (with accessibility and open streams after
   many wake-ups), gates for local use and the pipelines.
+
+### Known limits
+
+- Tried with Meety Nexus 0.4.2 and Meety 0.4.2.
+- Not signed: Windows SmartScreen warns about an unknown publisher.
+- New versions are shown, not installed: get the setup or AppImage from the release page.
+- Linux without a keyring (Secret Service): the sign-in is not kept after quitting.
+- Not checked yet: a stored sign-in across an upgrade, a start-at-login entry after uninstalling, a
+  changed program archive at start.

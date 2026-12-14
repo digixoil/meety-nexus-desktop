@@ -71,7 +71,7 @@ jobs:
           {
             ../ci/release-notes.sh "$version"
             printf '\n---\n\nThe installers are not signed: Windows may warn before the setup starts. '
-            printf 'Compare them with `SHA256SUMS` (`sha256sum -c SHA256SUMS`).\n'
+            printf 'Compare them with `SHA256SUMS` (`sha256sum -c SHA256SUMS --ignore-missing`).\n'
           } > ../notes.md
           prerelease=()
           [[ "$version" == *-* ]] && prerelease=(--prerelease)
