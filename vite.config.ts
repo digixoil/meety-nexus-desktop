@@ -7,7 +7,9 @@ export default defineConfig({
   root: 'src/renderer',
   base: '/',
   plugins: [react()],
-  publicDir: false,
+  // Files the shared views ask for by address, as on a Nexus server: the logos in /branding/,
+  // the same as in Meety Nexus Web.
+  publicDir: 'public',
   build: {
     outDir: '../../build/renderer',
     emptyOutDir: true,

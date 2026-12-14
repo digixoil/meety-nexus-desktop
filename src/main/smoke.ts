@@ -61,15 +61,20 @@ const helpers = `
     select.dispatchEvent(new Event('change', { bubbles: true }));
   };
   // Rules a machine can check (WCAG 2.2 A and AA), as in the checks of the library; axe is put into
-  // the page by the smoke. Returns the rules broken, by screen.
+  // the page by the smoke. Also every image must load: axe accepts a broken one with a text.
+  // Returns the rules broken, by screen.
   const scan = async (where) => {
-    if (!window.axe) return ['no axe'];
+    const broken = [];
+    for (const image of document.images) {
+      await image.decode().catch(() => broken.push(where + ': image ' + image.getAttribute('src')));
+    }
+    if (!window.axe) return [...broken, 'no axe'];
     const { violations } = await window.axe.run(document, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
       // Stricter than WCAG 2.5.3, accepted for the views of Nexus.
       rules: { 'label-content-name-mismatch': { enabled: false } },
     });
-    return violations.map(({ id }) => where + ': ' + id);
+    return [...broken, ...violations.map(({ id }) => where + ': ' + id)];
   };
 `;
 

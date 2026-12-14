@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The logo at the top of the window shows again; it was missing from the program.
+- Checks: the smoke test fails when an image of the window does not load.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added
