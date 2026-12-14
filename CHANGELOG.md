@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-14
+
 ### Added
 
 - Linux: a `.deb` for Debian and Ubuntu, with a menu entry, invitation links and an AppArmor profile
@@ -15,6 +17,15 @@ All notable changes are listed here. The format follows
 - Checks: the `.deb` is installed, upgraded and removed with apt (`ci/gates.sh deb`). In CI the
   install checks run when started by hand, for example before a release; every push builds and
   checks the packages.
+
+### Known limits
+
+- The AppImage does not start on Ubuntu 24.04 and later (Ubuntu blocks the sandbox of a program
+  without an AppArmor profile): use the `.deb` there.
+- Windows on ARM: installing a newer version over an installed one did not finish in the checks
+  on GitHub's ARM machines; if a setup does not finish, uninstall the old version first. A fresh
+  install works.
+- Otherwise as in 0.1.0.
 
 ## [0.1.1] - 2026-12-14
 
