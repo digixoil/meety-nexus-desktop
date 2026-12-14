@@ -1,7 +1,31 @@
+<p align="center">
+  <img alt="" src="assets/icon.png" width="96" height="96">
+</p>
+
 # Meety Nexus Desktop
 
-The desktop client for [Meety Nexus](https://github.com/russlank/meety-nexus): calls between the
-people of a Nexus server, in a window of its own. Windows and Linux (x64) first.
+[![GitHub Release](https://img.shields.io/github/v/release/russlank/meety-nexus-desktop?sort=semver&style=flat-square&logo=github&label=GitHub%20release&color=0d9488)](https://github.com/russlank/meety-nexus-desktop/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/russlank/meety-nexus-desktop/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/russlank/meety-nexus-desktop/actions/workflows/ci.yml)
+[![Downloads](https://img.shields.io/github/downloads/russlank/meety-nexus-desktop/total?style=flat-square&logo=github&label=Downloads&color=0d9488)](https://github.com/russlank/meety-nexus-desktop/releases)
+[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux%20x64-0d9488?style=flat-square)](#install)
+[![License](https://img.shields.io/github/license/russlank/meety-nexus-desktop?style=flat-square&color=0d9488)](LICENSE)
+[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/russlank)
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-%23FFDD00.svg?style=flat-square&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/russlank)
+
+**Calls on your own server, in a window of their own.** The desktop client for
+[Meety Nexus](https://github.com/russlank/meety-nexus): the same contacts, calls, history and
+settings as its web client, plus what a desktop program can do. Meetings open in your browser, in
+[Meety](https://github.com/russlank/meety).
+
+- **Sign in with a code** from your Nexus server; the sign-in stays in the system's store for
+  secrets, never in the window.
+- **Calls ring here** even when the window is closed to the tray, with a system notification.
+- **Meetings open by themselves** in the browser after you call or accept on this device.
+- **Invitation links** `meety-nexus-desktop://join?url=…` fill in the server and code.
+- **Start at login**, close to the tray, diagnostics to copy (without codes or links), and a notice
+  when a new version is out. All optional, all off at first except the notice.
+
+Windows and Linux (x64). Tried with Meety Nexus 0.4.2 and Meety 0.4.2.
 
 ## Install
 
@@ -16,6 +40,19 @@ with `SHA256SUMS` (`sha256sum -c SHA256SUMS --ignore-missing`).
 
 The program looks for new versions and shows them in Settings → Desktop; it does not install them.
 Known limits of each version are in the [changelog](CHANGELOG.md).
+
+On Linux the sign-in is kept only with a store for secrets (GNOME Keyring, KWallet); without one
+you sign in again after each start.
+
+## Privacy and security
+
+- The window is sandboxed and loads only the program's own pages; it reaches the server through
+  the main process, which holds the sign-in and strips it from everything the window sees.
+- Only meeting links that your server gave this device open in the browser.
+- The update check asks GitHub for the latest release of this program and nothing else; it can be
+  turned off.
+
+Details: [doc/architecture.md](doc/architecture.md).
 
 ## Development
 
@@ -48,6 +85,13 @@ The client package `@meety-labs/nexus-client` comes from a
 checked by the hash in `package-lock.json`, like `@meety-labs/ui`.
 
 How the program is built and kept safe: [doc/architecture.md](doc/architecture.md).
+
+## Related projects
+
+- [Meety Nexus](https://github.com/russlank/meety-nexus): the server, its web client and the client
+  package this program shows.
+- [Meety](https://github.com/russlank/meety): the self-hosted video meetings.
+- [Meety Nexus UI](https://github.com/russlank/meety-nexus-ui): the components and design tokens.
 
 ## Licence
 
