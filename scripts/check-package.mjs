@@ -30,9 +30,15 @@ const allowed = [
   /^assets\/icon\.png$/u,
   /^(LICENSE|NOTICE\.md|package\.json)$/u,
 ];
-const entries = listPackage(archive, { isPack: false }).map((entry) =>
-  entry.replace(/^[\\/]/u, '').replaceAll('\\', '/'),
+// The archive lists its paths with the separator of the platform (Windows: "\build\main\…"). The
+// rules compare "build/main/…"; reading a file back needs the path as listed.
+const listed = new Map(
+  listPackage(archive, { isPack: false }).map((entry) => {
+    const path = entry.replace(/^[\\/]/u, '');
+    return [path.replaceAll('\\', '/'), path];
+  }),
 );
+const entries = [...listed.keys()];
 for (const entry of entries) {
   if (!allowed.some((rule) => rule.test(entry))) fail(`unexpected file in the archive: ${entry}`);
   if (entry.endsWith('.map')) fail(`source map in the archive: ${entry}`);
@@ -60,7 +66,7 @@ const tracking = /\b(?:MTY|NXS|ADR|REQ|NUI|DEV)-\d{3,4}\b|\.project\b/u;
 for (const entry of entries.filter(
   (name) => /\.(js|cjs|html|css|json|md)$/u.test(name) || name === 'LICENSE',
 )) {
-  const text = extractFile(archive, entry).toString('utf8');
+  const text = extractFile(archive, listed.get(entry)).toString('utf8');
   const found = tracking.exec(text);
   if (found) fail(`${entry} contains "${found[0]}"`);
 }
@@ -82,27 +88,36 @@ for (const [option, on] of Object.entries(wanted)) {
   }
 }
 
-// Start: an empty profile of its own, then it must still run after some seconds.
-const profile = mkdtempSync(join(tmpdir(), 'nexus-desktop-package-'));
-const env = windows
-  ? { ...process.env, APPDATA: join(profile, 'roaming'), LOCALAPPDATA: join(profile, 'local') }
-  : { ...process.env, XDG_CONFIG_HOME: profile };
-const started = spawn(executable, [], { env, stdio: 'ignore' });
-let exited = null;
-started.on('exit', (code, signal) => (exited = { code, signal }));
-started.on('error', (error) => (exited = { error: error.code ?? error.message }));
-await new Promise((resolve) => setTimeout(resolve, 10_000));
+// Start: an empty profile, then it must still run after some seconds. Linux: a profile folder of
+// its own. Windows: Electron asks the system for the profile folder and ignores APPDATA, so the
+// real one of this user is used; it must not exist yet (CI machines), and it is removed again.
+const profile = windows ? undefined : mkdtempSync(join(tmpdir(), 'nexus-desktop-package-'));
 const userData = windows
-  ? join(profile, 'roaming', expected.productName)
+  ? join(process.env.APPDATA ?? '', expected.productName)
   : join(profile, expected.productName);
-if (exited) fail(`the program ended after start: ${JSON.stringify(exited)}`);
-else if (!existsSync(userData)) fail(`the program made no profile at ${userData}`);
-if (!exited) {
-  if (windows) spawnSync('taskkill', ['/pid', String(started.pid), '/t', '/f']);
-  else started.kill();
-  await new Promise((resolve) => setTimeout(resolve, 2_000));
+if (windows && existsSync(userData)) {
+  fail(`a profile exists already at ${userData}; the start needs a computer without one`);
+} else {
+  const env = windows ? process.env : { ...process.env, XDG_CONFIG_HOME: profile };
+  const started = spawn(executable, [], { env, stdio: 'ignore' });
+  let exited = null;
+  started.on('exit', (code, signal) => (exited = { code, signal }));
+  started.on('error', (error) => (exited = { error: error.code ?? error.message }));
+  await new Promise((resolve) => setTimeout(resolve, 10_000));
+  if (exited) fail(`the program ended after start: ${JSON.stringify(exited)}`);
+  else if (!existsSync(userData)) fail(`the program made no profile at ${userData}`);
+  if (!exited) {
+    if (windows) spawnSync('taskkill', ['/pid', String(started.pid), '/t', '/f']);
+    else started.kill();
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+  rmSync(windows ? userData : profile, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 500,
+  });
 }
-rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
 
 if (problems.length > 0) {
   console.error(`package check failed:\n- ${problems.join('\n- ')}`);
