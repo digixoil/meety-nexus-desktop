@@ -104,10 +104,12 @@ function loginItem(): LoginItem {
   if (process.platform === 'win32' || process.platform === 'darwin') {
     return systemLoginItem(app);
   }
-  if (process.platform === 'linux' && process.env.APPIMAGE) {
+  if (process.platform === 'linux') {
+    // The AppImage by its own path (the program inside lives only while it runs); a package by
+    // the path it was installed to.
     const config = process.env.XDG_CONFIG_HOME || join(app.getPath('home'), '.config');
     const entry = join(config, 'autostart', 'meety-nexus-desktop.desktop');
-    return autostartEntry(entry, process.env.APPIMAGE, 'Meety Nexus Desktop');
+    return autostartEntry(entry, process.env.APPIMAGE ?? process.execPath, 'Meety Nexus Desktop');
   }
   return unsupported;
 }

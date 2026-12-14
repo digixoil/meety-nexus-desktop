@@ -29,15 +29,20 @@
   ],
   "publish": null,
   "linux": {
-    "target": ["AppImage"],
+    "target": ["AppImage", "deb"],
+    "maintainer": "Meety Nexus Desktop contributors",
+    "synopsis": "Calls on your own Meety Nexus server",
     "category": "Network",
     "syncDesktopName": true,
     "icon": "assets/icon.png",
     "artifactName": "meety-nexus-desktop-${version}-${arch}.${ext}"
   },
   "win": {
-    "target": [{ "target": "nsis", "arch": ["x64"] }],
+    "target": ["nsis"],
     "icon": "assets/icon.png"
+  },
+  "deb": {
+    "artifactName": "meety-nexus-desktop_${version}_${arch}.${ext}"
   },
   "nsis": {
     "oneClick": true,

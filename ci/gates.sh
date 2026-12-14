@@ -6,6 +6,7 @@
 #                        session (on Linux without one, Xvfb is started if it is installed)
 #   ci/gates.sh package  the installer of this platform and a check of the packaged program
 #   ci/gates.sh install  version A installed, then B over it, both started (Windows: uninstalled)
+#   ci/gates.sh deb      the same with the .deb through apt, then removed (Linux; sudo, or Docker)
 #   ci/gates.sh          fast and smoke; the smoke on Linux in the Playwright image through Docker
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -65,8 +66,9 @@ package() {
   step "package"
   npm run --silent package
   step "package check"
-  local unpacked=release/linux-unpacked
-  case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) unpacked=release/win-unpacked ;; esac
+  # linux-unpacked, linux-arm64-unpacked, win-unpacked, win-arm64-unpacked
+  local unpacked
+  unpacked="$(ls -d release/*-unpacked | head -n 1)"
   if [ "$(uname -s)" = Linux ] && [ -z "${CI:-}" ]; then
     graphical_container scripts/check-package.mjs "$unpacked"
   else
@@ -74,28 +76,71 @@ package() {
   fi
 }
 
-# Two installers, A of this version and B one patch higher, then A installed, B over it, both
-# started; the profile must stay. On Windows also the uninstaller.
-install() {
+# Two installers of the format, A of this version and B one patch higher, built for this machine
+# (x64 or arm64). Sets a, b, installer_a, installer_b.
+installers() {
+  local format="$1"
   [ -d node_modules ] || npm ci --no-audit --no-fund
-  step "installers A and B"
-  local a b
+  step "installers A and B ($format)"
   a="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
   b="$(node -p "const [x, y, z] = JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version.split(/[.-]/); \`\${x}.\${y}.\${Number(z) + 1}-check\`")"
+  local arch targets=()
+  arch="$(node -p process.arch)"
   npm run --silent build
-  npx electron-builder --publish never -c.directories.output=release-a
-  npx electron-builder --publish never -c.directories.output=release-b -c.extraMetadata.version="$b"
-  local installer_a=release-a/meety-nexus-desktop-$a-x86_64.AppImage
-  local installer_b=release-b/meety-nexus-desktop-$b-x86_64.AppImage
-  case "$(uname -s)" in
-    MINGW* | MSYS* | CYGWIN*)
-      installer_a=release-a/meety-nexus-desktop-setup-$a-x64.exe
-      installer_b=release-b/meety-nexus-desktop-setup-$b-x64.exe
+  case "$format" in
+    AppImage | deb) targets=(--linux "$format") ;;
+  esac
+  npx electron-builder "${targets[@]}" --publish never -c.directories.output=release-a
+  npx electron-builder "${targets[@]}" --publish never -c.directories.output=release-b \
+    -c.extraMetadata.version="$b"
+  case "$format" in
+    AppImage)
+      local appimage_arch=x86_64
+      [ "$arch" = arm64 ] && appimage_arch=arm64
+      installer_a="release-a/meety-nexus-desktop-$a-$appimage_arch.AppImage"
+      installer_b="release-b/meety-nexus-desktop-$b-$appimage_arch.AppImage"
       ;;
+    deb)
+      local deb_arch=amd64
+      [ "$arch" = arm64 ] && deb_arch=arm64
+      installer_a="release-a/meety-nexus-desktop_${a}_$deb_arch.deb"
+      installer_b="release-b/meety-nexus-desktop_${b}_$deb_arch.deb"
+      ;;
+    nsis)
+      installer_a="release-a/meety-nexus-desktop-setup-$a-$arch.exe"
+      installer_b="release-b/meety-nexus-desktop-setup-$b-$arch.exe"
+      ;;
+  esac
+}
+
+# A installed, B over it, both started; the profile must stay. On Windows also the uninstaller.
+install() {
+  local a b installer_a installer_b
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) installers nsis ;;
+    *) installers AppImage ;;
   esac
   step "install A, then B over it ($a, $b)"
   if [ "$(uname -s)" = Linux ] && [ -z "${CI:-}" ]; then
     graphical_container scripts/check-install.mjs "$installer_a" "$installer_b"
+  else
+    graphical scripts/check-install.mjs "$installer_a" "$installer_b"
+  fi
+}
+
+# The .deb: A installed with apt, B over it, both started as the user, then removed. Locally in
+# the Playwright image (Ubuntu), as root for apt with sudo for its user.
+deb() {
+  local a b installer_a installer_b
+  installers deb
+  step "install the .deb A, then B over it ($a, $b), then remove it"
+  if [ -z "${CI:-}" ]; then
+    docker run --rm --init --ipc host --security-opt seccomp=unconfined -u root \
+      -v "$PWD:/w:ro" -w /w mcr.microsoft.com/playwright:v1.65.2-noble \
+      sh -c "apt-get update -qq >/dev/null && apt-get install -y -qq sudo >/dev/null &&
+        echo 'pwuser ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/pwuser &&
+        su pwuser -c 'Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 & sleep 1;
+          DISPLAY=:99 node scripts/check-install.mjs $installer_a $installer_b'"
   else
     graphical scripts/check-install.mjs "$installer_a" "$installer_b"
   fi
@@ -106,6 +151,7 @@ case "$what" in
   smoke) smoke ;;
   package) package ;;
   install) install ;;
+  deb) deb ;;
   all)
     fast
     if [ "$(uname -s)" = Linux ]; then
@@ -116,6 +162,6 @@ case "$what" in
       smoke
     fi
     ;;
-  *) echo "usage: ci/gates.sh [fast|smoke|package|install]" >&2; exit 2 ;;
+  *) echo "usage: ci/gates.sh [fast|smoke|package|install|deb]" >&2; exit 2 ;;
 esac
 printf '\n==== gates passed (%s)\n' "$what"

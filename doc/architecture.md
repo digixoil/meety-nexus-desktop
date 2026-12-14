@@ -41,8 +41,8 @@ ESLint enforces the column "May use".
 - A click on a call's notification brings the window back, also out of the tray.
 - A second start brings the running program to the front.
 - "Start at login" is off by default.
-  - Where it works: Windows (login items of the system); a Linux AppImage (an entry in the XDG
-    autostart folder).
+  - Where it works: Windows (login items of the system); Linux, AppImage or `.deb` (an entry in the
+    XDG autostart folder with the path of the AppImage or of the installed program).
   - Elsewhere, including development builds, the setting says it is not available.
   - The switch shows what the system reports.
   - Started at login with the tray on, the window waits in the tray.
@@ -113,8 +113,8 @@ Settings → Desktop turns it off; "Check now" asks at once.
 
 ## Packages
 
-`electron-builder.json` makes an AppImage on Linux and an NSIS setup on Windows (x64, per user, not
-signed). Identity: app id `se.digixoil.meety.nexus.desktop`, executable `meety-nexus-desktop`, user
+`electron-builder.json` makes an AppImage and a `.deb` on Linux and an NSIS setup on Windows (per
+user), for the architecture of the machine that builds (x64 or arm64); none is signed. Identity: app id `se.digixoil.meety.nexus.desktop`, executable `meety-nexus-desktop`, user
 data in a folder "Meety Nexus Desktop", invitation scheme `meety-nexus-desktop`.
 
 - The archive (`app.asar`) holds only the built program, its icon and the licence texts; the window's
@@ -128,9 +128,16 @@ data in a folder "Meety Nexus Desktop", invitation scheme `meety-nexus-desktop`.
 - `scripts/check-install.mjs` installs version A, starts it, installs B (one patch higher) over it as a
   person does after a release, and starts B: the profile stays. On Windows the NSIS setups run
   silently for the user, the scheme must be registered, and the uninstaller removes the program but
-  keeps the profile. On Linux the AppImage is replaced in its folder.
-- A tag `vX.Y.Z` builds, checks and packs on both platforms and makes the GitHub release with the
-  installers, `SHA256SUMS` and the changelog section (`.github/workflows/release.yml`); the tag must
+  keeps the profile. On Linux the AppImage is replaced in its folder; the `.deb` is installed,
+  upgraded and removed with apt (`ci/gates.sh deb`), the program runs as the user, the menu entry
+  registers the scheme, the AppArmor profile is there where AppArmor runs, and the profile stays.
+- The `.deb` installs to `/opt/Meety Nexus Desktop/` with `/usr/bin/meety-nexus-desktop`, a menu
+  entry and an AppArmor profile that lets the Chromium sandbox use user namespaces on Ubuntu 24.04
+  and later. The AppImage cannot bring such a profile: where Ubuntu restricts user namespaces, the
+  `.deb` is the package to use.
+- A tag `vX.Y.Z` builds, checks and packs on Linux and Windows, x64 and arm64 (GitHub's own runners
+  for each), and makes the GitHub release with the six installers, `SHA256SUMS`, a build-provenance
+  attestation of each installer and the changelog section (`.github/workflows/release.yml`); the tag must
   name the version of `package.json` (`ci/check-version.sh`).
 
 ## Checks

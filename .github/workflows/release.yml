@@ -1,7 +1,8 @@
-# A tag vX.Y.Z (or vX.Y.Z-pre.N) makes the GitHub release, after the gates have passed on both
-# platforms:
+# A tag vX.Y.Z (or vX.Y.Z-pre.N) makes the GitHub release, after the gates have passed on every
+# platform and architecture:
 #   - the tag must name the version of package.json, and CHANGELOG.md must have its section
-#   - assets: the AppImage, the Windows setup (both not signed) and SHA256SUMS
+#   - assets: AppImage, .deb and the Windows setup for x64 and arm64 (not signed), SHA256SUMS,
+#     and a build-provenance attestation of each (gh attestation verify)
 #   - notes: the section of CHANGELOG.md; a version with "-" is a pre-release
 # Installed programs learn of a new stable release from this page; they never download it.
 name: Release
@@ -17,7 +18,7 @@ jobs:
   build:
     strategy:
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,6 +27,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+      - if: runner.os == 'Linux'
+        run: command -v Xvfb >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q xvfb; }
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: bash ci/check-version.sh "$GITHUB_REF_NAME"
@@ -38,9 +41,10 @@ jobs:
         shell: bash
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: installer-${{ runner.os }}
+          name: installers-${{ matrix.os }}
           path: |
             release/*.AppImage
+            release/*.deb
             release/*.exe
           if-no-files-found: error
           retention-days: 1
@@ -49,7 +53,9 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     permissions:
-      contents: write # To create the release and upload its assets; nothing else.
+      contents: write # To create the release and upload its assets.
+      id-token: write # To sign the attestations (Sigstore).
+      attestations: write # To store them with the repository.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,6 +64,16 @@ jobs:
         with:
           path: release
           merge-multiple: true
+      - name: Count the installers
+        run: |
+          cd release
+          [ "$(ls ./*.AppImage ./*.deb ./*.exe | wc -l)" -eq 6 ] || { ls -l; echo "expected six installers"; exit 1; }
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            release/*.AppImage
+            release/*.deb
+            release/*.exe
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,15 +81,15 @@ jobs:
         run: |
           version="${TAG#v}"
           cd release
-          [ "$(ls ./*.AppImage ./*.exe | wc -l)" -eq 2 ] || { ls -l; echo "expected two installers"; exit 1; }
-          sha256sum ./*.AppImage ./*.exe | sed 's# \./# #' > SHA256SUMS
+          sha256sum ./*.AppImage ./*.deb ./*.exe | sed 's# \./# #' > SHA256SUMS
           cat SHA256SUMS
           {
             ../ci/release-notes.sh "$version"
             printf '\n---\n\nThe installers are not signed: Windows may warn before the setup starts. '
-            printf 'Compare them with `SHA256SUMS` (`sha256sum -c SHA256SUMS --ignore-missing`).\n'
+            printf 'Compare them with `SHA256SUMS` (`sha256sum -c SHA256SUMS --ignore-missing`), or check '
+            printf 'where they were built: `gh attestation verify <file> --repo %s`.\n' "$GITHUB_REPOSITORY"
           } > ../notes.md
           prerelease=()
           [[ "$version" == *-* ]] && prerelease=(--prerelease)
           gh release create "$TAG" --verify-tag --title "$TAG" --notes-file ../notes.md \
-            "${prerelease[@]}" ./*.AppImage ./*.exe SHA256SUMS
+            "${prerelease[@]}" ./*.AppImage ./*.deb ./*.exe SHA256SUMS

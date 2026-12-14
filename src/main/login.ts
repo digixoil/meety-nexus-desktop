@@ -32,8 +32,8 @@ export function systemLoginItem(app: {
   };
 }
 
-/** Linux: an entry in the autostart folder of the desktop (XDG), for an AppImage whose path is
- * known. Other Linux packages and development builds are not supported. */
+/** Linux: an entry in the autostart folder of the desktop (XDG), for the AppImage or the installed
+ * package. Development builds are not supported. */
 export function autostartEntry(file: string, executable: string, name: string): LoginItem {
   const quoted = `"${executable.replace(/(["\\`$])/g, '\\$1')}"`;
   const text = [

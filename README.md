@@ -7,7 +7,7 @@
 [![GitHub Release](https://img.shields.io/github/v/release/russlank/meety-nexus-desktop?sort=semver&style=flat-square&logo=github&label=GitHub%20release&color=0d9488)](https://github.com/russlank/meety-nexus-desktop/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/russlank/meety-nexus-desktop/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/russlank/meety-nexus-desktop/actions/workflows/ci.yml)
 [![Downloads](https://img.shields.io/github/downloads/russlank/meety-nexus-desktop/total?style=flat-square&logo=github&label=Downloads&color=0d9488)](https://github.com/russlank/meety-nexus-desktop/releases)
-[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux%20x64-0d9488?style=flat-square)](#install)
+[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux-0d9488?style=flat-square)](#install)
 [![License](https://img.shields.io/github/license/russlank/meety-nexus-desktop?style=flat-square&color=0d9488)](LICENSE)
 [![GitHub Sponsors](https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/russlank)
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-%23FFDD00.svg?style=flat-square&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/russlank)
@@ -25,18 +25,24 @@ settings as its web client, plus what a desktop program can do. Meetings open in
 - **Start at login**, close to the tray, diagnostics to copy (without codes or links), and a notice
   when a new version is out. All optional, all off at first except the notice.
 
-Windows and Linux (x64). Tried with Meety Nexus 0.4.2 and Meety 0.4.2.
+Windows and Linux. Tried with Meety Nexus 0.4.2 and Meety 0.4.2.
 
 ## Install
 
 Download from the [releases](https://github.com/russlank/meety-nexus-desktop/releases) and compare
-with `SHA256SUMS` (`sha256sum -c SHA256SUMS --ignore-missing`).
+with `SHA256SUMS` (`sha256sum -c SHA256SUMS --ignore-missing`), or check where a file was built
+with `gh attestation verify <file> --repo russlank/meety-nexus-desktop`. Every installer is there for
+x64 and arm64.
 
-- **Windows**: run `meety-nexus-desktop-setup-<version>-x64.exe`. It installs for you only, without
-  administrator rights. The setup is not signed, so SmartScreen may warn: "More info", then "Run
-  anyway". Uninstall in Settings → Apps; your settings stay.
-- **Linux**: `chmod +x meety-nexus-desktop-<version>-x86_64.AppImage`, then start it. To update,
-  replace the file.
+- **Windows**: run `meety-nexus-desktop-setup-<version>-<x64|arm64>.exe`. It installs for you
+  only, without administrator rights. The setup is not signed, so SmartScreen may warn: "More info",
+  then "Run anyway". Uninstall in Settings → Apps; your settings stay.
+- **Debian, Ubuntu**: `sudo apt install ./meety-nexus-desktop_<version>_<amd64|arm64>.deb`. It
+  adds a menu entry, opens invitation links and works with Ubuntu's AppArmor rules; to update,
+  install the newer file the same way. `sudo apt remove meety-nexus-desktop` keeps your settings.
+- **Other Linux**: `chmod +x meety-nexus-desktop-<version>-<x86_64|arm64>.AppImage`, then start it.
+  To update, replace the file. On Ubuntu 24.04 and later, use the `.deb`: the AppImage may not start
+  there, because it cannot bring an AppArmor profile.
 
 The program looks for new versions and shows them in Settings → Desktop; it does not install them.
 Known limits of each version are in the [changelog](CHANGELOG.md).

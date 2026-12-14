@@ -6,6 +6,14 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Linux: a `.deb` for Debian and Ubuntu, with a menu entry, invitation links and an AppArmor profile
+  so that it starts on Ubuntu 24.04 and later; start at login works with it too.
+- ARM64: AppImage, `.deb` and the Windows setup also for arm64.
+- Releases: a build-provenance attestation of each installer (`gh attestation verify`).
+- Checks: the `.deb` is installed, upgraded and removed with apt in CI, on x64 and arm64.
+
 ## [0.1.1] - 2026-12-14
 
 ### Fixed

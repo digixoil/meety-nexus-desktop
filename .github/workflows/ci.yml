@@ -32,14 +32,15 @@ jobs:
       - run: bash ci/gates.sh smoke
         shell: bash
 
-  # The installer of each platform (unsigned), checked; version A installed and B over it; the
-  # installers kept for a week for trying them out.
+  # The installers of each platform and architecture (unsigned), checked; version A installed and
+  # B over it; the installers kept for a week for trying them out. On Linux the .deb comes first,
+  # while Ubuntu still restricts user namespaces: it must start through its own AppArmor profile.
   package:
     needs: gates
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,6 +50,15 @@ jobs:
         with:
           node-version-file: .nvmrc
       - if: runner.os == 'Linux'
+        run: command -v Xvfb >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q xvfb; }
+      - if: runner.os == 'Linux'
+        run: bash ci/gates.sh deb
+      # Information, not a gate: does the program start without a profile of its own, as from the
+      # AppImage, while the restriction is on?
+      - if: runner.os == 'Linux'
+        continue-on-error: true
+        run: xvfb-run -a node scripts/check-package.mjs "$(ls -d release-a/*-unpacked | head -n 1)"
+      - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: bash ci/gates.sh package
         shell: bash
@@ -56,9 +66,10 @@ jobs:
         shell: bash
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: installer-${{ runner.os }}
+          name: installers-${{ matrix.os }}
           path: |
             release/*.AppImage
+            release/*.deb
             release/*.exe
           if-no-files-found: error
           retention-days: 7

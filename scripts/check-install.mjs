@@ -1,6 +1,8 @@
 // Installs version A, starts it, installs version B over it as a person does after "Get it", and
 // starts B: the profile must stay, B must run. Windows: the NSIS setups silently for this user,
-// then the uninstaller, which must keep the profile. Linux: the AppImage replaced in its folder.
+// then the uninstaller, which must keep the profile. Linux: the AppImage replaced in its folder,
+// or the .deb installed with apt (as root through sudo; the program runs as the user), then
+// removed, which must keep the profile.
 // Uses the real profile folder of the user on Windows: for CI machines and test computers only.
 //
 // Usage: node scripts/check-install.mjs <installer A> <installer B>
@@ -15,7 +17,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { extractFile, uncache } from '@electron/asar';
 
 const [installerA, installerB] = process.argv.slice(2);
@@ -24,6 +26,7 @@ if (!installerA || !installerB || !existsSync(installerA) || !existsSync(install
   process.exit(2);
 }
 const windows = process.platform === 'win32';
+const deb = installerA.endsWith('.deb');
 const productName = JSON.parse(readFileSync('package.json', 'utf8')).productName;
 const problems = [];
 const fail = (problem) => problems.push(problem);
@@ -45,7 +48,60 @@ async function startAndStop(command, env, what) {
 /** The choices of the person, written while A was installed; B must read them, not reset them. */
 const preferences = '{"version":1,"closeToTray":true,"startAtLogin":false,"checkUpdates":false}';
 
-if (windows) {
+if (deb) {
+  // apt as root; the program never as root (Chromium refuses it with its sandbox).
+  const asRoot = (...command) => {
+    const full = process.getuid() === 0 ? command : ['sudo', '-n', ...command];
+    return spawnSync(full[0], full.slice(1), { stdio: 'inherit' });
+  };
+  const apt = (...args) =>
+    asRoot('env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', '-y', '-q', ...args).status === 0;
+  const version = () =>
+    spawnSync('dpkg-query', ['-W', '-f=${Version}', 'meety-nexus-desktop'], { encoding: 'utf8' })
+      .stdout;
+  // Debian writes a pre-release with "~": the file 0.1.2-dev holds the version 0.1.2~dev.
+  const expected = (installer) => /_(.+)_[^_]+\.deb$/u.exec(installer)?.[1].replace('-', '~');
+  const program = '/usr/bin/meety-nexus-desktop';
+  const entry = '/usr/share/applications/meety-nexus-desktop.desktop';
+  const apparmor = existsSync('/sys/kernel/security/apparmor/profiles');
+  const root = mkdtempSync(join(tmpdir(), 'nexus-desktop-install-'));
+  const config = join(root, 'config');
+  const userData = join(config, productName);
+  const env = { ...process.env, XDG_CONFIG_HOME: config };
+
+  if (!apt('install', resolve(installerA))) fail('A could not be installed');
+  else {
+    if (version() !== expected(installerA)) fail(`installed ${version()} instead of A`);
+    if (!existsSync(program)) fail(`no ${program}`);
+    const text = existsSync(entry) ? readFileSync(entry, 'utf8') : '';
+    if (!text.includes('MimeType=x-scheme-handler/meety-nexus-desktop;'))
+      fail('the menu entry does not register the scheme meety-nexus-desktop');
+    if (apparmor && !existsSync('/etc/apparmor.d/meety-nexus-desktop'))
+      fail('AppArmor runs, but the profile of the program is not installed');
+    await startAndStop(program, env, 'A');
+    if (!existsSync(userData)) fail(`A made no profile at ${userData}`);
+    else writeFileSync(join(userData, 'preferences.json'), preferences);
+
+    if (!apt('install', resolve(installerB))) fail('B could not be installed over A');
+    else {
+      if (version() !== expected(installerB)) fail(`installed ${version()} instead of B`);
+      await startAndStop(program, env, 'B');
+      if (
+        existsSync(userData) &&
+        readFileSync(join(userData, 'preferences.json'), 'utf8') !== preferences
+      ) {
+        fail('the preferences changed with the update');
+      }
+    }
+    if (!apt('remove', 'meety-nexus-desktop')) fail('removing failed');
+    if (existsSync(program)) fail('the program is still there after removing');
+    if (existsSync('/etc/apparmor.d/meety-nexus-desktop'))
+      fail('the AppArmor profile is still there after removing');
+    if (!existsSync(join(userData, 'preferences.json'))) fail('removing removed the profile');
+  }
+  rmSync(root, { recursive: true, force: true });
+  console.log(`AppArmor ${apparmor ? 'runs' : 'does not run'} here`);
+} else if (windows) {
   const programs = join(process.env.LOCALAPPDATA, 'Programs');
   const userData = join(process.env.APPDATA, productName);
   const installed = () =>
@@ -134,5 +190,5 @@ if (problems.length > 0) {
   process.exit(1);
 }
 console.log(
-  `install check passed: A installed and started, B installed over it and started, the profile kept${windows ? ', uninstalled without the profile' : ''}`,
+  `install check passed: A installed and started, B installed over it and started, the profile kept${windows || deb ? ', removed, the profile kept' : ''}`,
 );
