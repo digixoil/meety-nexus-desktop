@@ -68,6 +68,7 @@ if (deb) {
   const config = join(root, 'config');
   const userData = join(config, productName);
   const env = { ...process.env, XDG_CONFIG_HOME: config };
+  let profileInstalled = 'not installed';
 
   if (!apt('install', resolve(installerA))) fail('A could not be installed');
   else {
@@ -76,8 +77,8 @@ if (deb) {
     const text = existsSync(entry) ? readFileSync(entry, 'utf8') : '';
     if (!text.includes('MimeType=x-scheme-handler/meety-nexus-desktop;'))
       fail('the menu entry does not register the scheme meety-nexus-desktop');
-    if (apparmor && !existsSync('/etc/apparmor.d/meety-nexus-desktop'))
-      fail('AppArmor runs, but the profile of the program is not installed');
+    if (existsSync('/etc/apparmor.d/meety-nexus-desktop')) profileInstalled = 'installed';
+    else if (apparmor) fail('AppArmor runs, but the profile of the program is not installed');
     await startAndStop(program, env, 'A');
     if (!existsSync(userData)) fail(`A made no profile at ${userData}`);
     else writeFileSync(join(userData, 'preferences.json'), preferences);
@@ -100,7 +101,13 @@ if (deb) {
     if (!existsSync(join(userData, 'preferences.json'))) fail('removing removed the profile');
   }
   rmSync(root, { recursive: true, force: true });
-  console.log(`AppArmor ${apparmor ? 'runs' : 'does not run'} here`);
+  const restriction = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns';
+  const restricted = existsSync(restriction) ? readFileSync(restriction, 'utf8').trim() : 'none';
+  // In GitHub Actions a notice of the run, which can be read without the log.
+  const notice = process.env.GITHUB_ACTIONS ? '::notice title=.deb::' : '';
+  console.log(
+    `${notice}AppArmor ${apparmor ? 'on' : 'off'}, restriction=${restricted}, program's profile ${profileInstalled}`,
+  );
 } else if (windows) {
   const programs = join(process.env.LOCALAPPDATA, 'Programs');
   const userData = join(process.env.APPDATA, productName);

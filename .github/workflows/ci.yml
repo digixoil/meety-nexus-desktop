@@ -53,11 +53,18 @@ jobs:
         run: command -v Xvfb >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q xvfb; }
       - if: runner.os == 'Linux'
         run: bash ci/gates.sh deb
-      # Information, not a gate: does the program start without a profile of its own, as from the
-      # AppImage, while the restriction is on?
+      # Information, not a gate, shown as a notice of the run: does the program start without a
+      # profile of its own, as from the AppImage, while Ubuntu restricts user namespaces?
       - if: runner.os == 'Linux'
-        continue-on-error: true
-        run: xvfb-run -a node scripts/check-package.mjs "$(ls -d release-a/*-unpacked | head -n 1)"
+        run: |
+          restricted="$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo unknown)"
+          apparmor="$([ -e /sys/kernel/security/apparmor/profiles ] && echo on || echo off)"
+          if xvfb-run -a node scripts/check-package.mjs "$(ls -d release-a/*-unpacked | head -n 1)"; then
+            started=started
+          else
+            started='did not start'
+          fi
+          echo "::notice title=Without own AppArmor profile::restriction=$restricted, AppArmor $apparmor: $started"
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: bash ci/gates.sh package
