@@ -107,7 +107,8 @@ if (windows && existsSync(userData)) {
   if (exited) fail(`the program ended after start: ${JSON.stringify(exited)}`);
   else if (!existsSync(userData)) fail(`the program made no profile at ${userData}`);
   if (!exited) {
-    if (windows) spawnSync('taskkill', ['/pid', String(started.pid), '/t', '/f']);
+    if (windows)
+      spawnSync('taskkill', ['/pid', String(started.pid), '/t', '/f'], { timeout: 60_000 });
     else started.kill();
     await new Promise((resolve) => setTimeout(resolve, 2_000));
   }
@@ -121,6 +122,10 @@ if (windows && existsSync(userData)) {
 
 if (problems.length > 0) {
   console.error(`package check failed:\n- ${problems.join('\n- ')}`);
+  // In GitHub Actions also as annotations, which can be read without the log.
+  if (process.env.GITHUB_ACTIONS) {
+    for (const problem of problems) console.log(`::error title=package check::${problem}`);
+  }
   process.exit(1);
 }
 console.log(

@@ -40,7 +40,8 @@ async function startAndStop(command, env, what) {
   child.on('error', (error) => (exited = { error: error.code ?? error.message }));
   await sleep(10_000);
   if (exited) fail(`${what} ended after start: ${JSON.stringify(exited)}`);
-  else if (windows) spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f']);
+  else if (windows)
+    spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { timeout: 60_000 });
   else process.kill(-child.pid, 'SIGTERM');
   await sleep(3_000);
 }
@@ -124,10 +125,13 @@ if (deb) {
     return JSON.parse(extractFile(archive, 'package.json').toString('utf8')).version;
   };
   const install = (installer) => {
-    const result = spawnSync(installer, ['/S'], { stdio: 'inherit' });
-    if (result.status !== 0) fail(`${installer} ended with ${result.status}`);
+    // A setup that waits for something (a dialog, a running program) must not hold the check.
+    const result = spawnSync(installer, ['/S'], { stdio: 'inherit', timeout: 300_000 });
+    if (result.error?.code === 'ETIMEDOUT') fail(`${installer} did not finish within 5 minutes`);
+    else if (result.status !== 0) fail(`${installer} ended with ${result.status}`);
+    return result.status === 0;
   };
-  const expected = (installer) => /-setup-(.+)-x64\.exe$/u.exec(installer)?.[1];
+  const expected = (installer) => /-setup-(.+)-(?:x64|arm64)\.exe$/u.exec(installer)?.[1];
 
   install(installerA);
   let folder = installed();
@@ -136,7 +140,9 @@ if (deb) {
     if (version(folder) !== expected(installerA)) fail(`installed ${version(folder)} instead of A`);
     await startAndStop(join(folder, 'meety-nexus-desktop.exe'), process.env, 'A');
     if (!existsSync(userData)) fail(`A made no profile at ${userData}`);
-    const registered = spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\meety-nexus-desktop']);
+    const registered = spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\meety-nexus-desktop'], {
+      timeout: 60_000,
+    });
     if (registered.status !== 0) fail('the scheme meety-nexus-desktop is not registered');
     writeFileSync(join(userData, 'preferences.json'), preferences);
 
@@ -153,7 +159,12 @@ if (deb) {
       const uninstaller = readdirSync(folder).find((name) => /^Uninstall .*\.exe$/u.test(name));
       if (!uninstaller) fail('no uninstaller');
       else {
-        spawnSync(join(folder, uninstaller), ['/S'], { stdio: 'inherit' });
+        const removed = spawnSync(join(folder, uninstaller), ['/S'], {
+          stdio: 'inherit',
+          timeout: 300_000,
+        });
+        if (removed.error?.code === 'ETIMEDOUT')
+          fail('the uninstaller did not finish within 5 minutes');
         await sleep(5_000);
         if (existsSync(join(folder, 'meety-nexus-desktop.exe')))
           fail('the program is still there after uninstalling');
@@ -194,6 +205,10 @@ if (deb) {
 
 if (problems.length > 0) {
   console.error(`install check failed:\n- ${problems.join('\n- ')}`);
+  // In GitHub Actions also as annotations, which can be read without the log.
+  if (process.env.GITHUB_ACTIONS) {
+    for (const problem of problems) console.log(`::error title=install check::${problem}`);
+  }
   process.exit(1);
 }
 console.log(

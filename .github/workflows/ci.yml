@@ -37,6 +37,7 @@ jobs:
   # while Ubuntu still restricts user namespaces: it must start through its own AppArmor profile.
   package:
     needs: gates
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
