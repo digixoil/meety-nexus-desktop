@@ -41,8 +41,8 @@ x64 and arm64.
   adds a menu entry, opens invitation links and works with Ubuntu's AppArmor rules; to update,
   install the newer file the same way. `sudo apt remove meety-nexus-desktop` keeps your settings.
 - **Other Linux**: `chmod +x meety-nexus-desktop-<version>-<x86_64|arm64>.AppImage`, then start it.
-  To update, replace the file. On Ubuntu 24.04 and later, use the `.deb`: the AppImage may not start
-  there, because it cannot bring an AppArmor profile.
+  To update, replace the file. On Ubuntu 24.04 and later, use the `.deb`: there the AppImage does
+  not start, because Ubuntu blocks the sandbox of a program without an AppArmor profile.
 
 The program looks for new versions and shows them in Settings → Desktop; it does not install them.
 Known limits of each version are in the [changelog](CHANGELOG.md).
