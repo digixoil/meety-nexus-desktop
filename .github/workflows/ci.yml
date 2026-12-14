@@ -1,11 +1,19 @@
 # Quality gates on every push and pull request: the same script as for local development, on the
 # platforms of the releases. The smoke starts the built program with the Chromium sandbox on.
+# The install check (A, then B over it) runs only when started by hand ("Run workflow"), for
+# example before a release: it takes long, on Windows ARM longer than useful.
 name: CI
 
 on:
   push:
     branches: ['**']
   pull_request:
+  workflow_dispatch:
+    inputs:
+      install:
+        description: Also run the install checks (A, then B over it; the .deb with apt)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -32,9 +40,10 @@ jobs:
       - run: bash ci/gates.sh smoke
         shell: bash
 
-  # The installers of each platform and architecture (unsigned), checked; version A installed and
-  # B over it; the installers kept for a week for trying them out. On Linux the .deb comes first,
-  # while Ubuntu still restricts user namespaces: it must start through its own AppArmor profile.
+  # The installers of each platform and architecture (unsigned), built and checked; kept for a week
+  # for trying them out. Started by hand with "install": version A installed and B over it, and on
+  # Linux first the .deb while Ubuntu still restricts user namespaces, so that it must start through
+  # its own AppArmor profile.
   package:
     needs: gates
     timeout-minutes: 30
@@ -62,11 +71,11 @@ jobs:
           node-version-file: .nvmrc
       - if: runner.os == 'Linux'
         run: command -v Xvfb >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q xvfb; }
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' && github.event_name == 'workflow_dispatch' && inputs.install
         run: bash ci/gates.sh deb
       # Information, not a gate, shown as a notice of the run: does the program start without a
       # profile of its own, as from the AppImage, while Ubuntu restricts user namespaces?
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' && github.event_name == 'workflow_dispatch' && inputs.install
         run: |
           restricted="$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo unknown)"
           apparmor="$([ -e /sys/kernel/security/apparmor/profiles ] && echo on || echo off)"
@@ -81,7 +90,7 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: bash ci/gates.sh package
         shell: bash
-      - if: matrix.install
+      - if: github.event_name == 'workflow_dispatch' && inputs.install && matrix.install
         run: bash ci/gates.sh install
         shell: bash
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

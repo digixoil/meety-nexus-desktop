@@ -124,7 +124,9 @@ data in a folder "Meety Nexus Desktop", invitation scheme `meety-nexus-desktop`.
   extra rights for `file:`.
 - `scripts/check-package.mjs` checks the unpacked program: the archive's files and identity, no
   tracking identifiers of the project, the fuses, and a start with an empty profile that keeps
-  running. CI builds and checks both installers and keeps them for a week.
+  running. CI builds and checks the installers of every platform and architecture on each push and
+  keeps them for a week; the install checks below run in CI when started by hand ("Run workflow",
+  `install`), for example before a release.
 - `scripts/check-install.mjs` installs version A, starts it, installs B (one patch higher) over it as a
   person does after a release, and starts B: the profile stays. On Windows the NSIS setups run
   silently for the user, the scheme must be registered, and the uninstaller removes the program but

@@ -12,7 +12,9 @@ All notable changes are listed here. The format follows
   so that it starts on Ubuntu 24.04 and later; start at login works with it too.
 - ARM64: AppImage, `.deb` and the Windows setup also for arm64.
 - Releases: a build-provenance attestation of each installer (`gh attestation verify`).
-- Checks: the `.deb` is installed, upgraded and removed with apt in CI, on x64 and arm64.
+- Checks: the `.deb` is installed, upgraded and removed with apt (`ci/gates.sh deb`). In CI the
+  install checks run when started by hand, for example before a release; every push builds and
+  checks the packages.
 
 ## [0.1.1] - 2026-12-14
 
