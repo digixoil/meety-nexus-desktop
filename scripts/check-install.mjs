@@ -16,7 +16,7 @@ import {
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { extractFile } from '@electron/asar';
+import { extractFile, uncache } from '@electron/asar';
 
 const [installerA, installerB] = process.argv.slice(2);
 if (!installerA || !installerB || !existsSync(installerA) || !existsSync(installerB)) {
@@ -54,9 +54,12 @@ if (windows) {
           .map((name) => join(programs, name))
           .find((folder) => existsSync(join(folder, 'meety-nexus-desktop.exe')))
       : undefined;
-  const version = (folder) =>
-    JSON.parse(extractFile(join(folder, 'resources', 'app.asar'), 'package.json').toString('utf8'))
-      .version;
+  // The asar library keeps the index of an archive by its path; B lies where A lay, so forget it.
+  const version = (folder) => {
+    const archive = join(folder, 'resources', 'app.asar');
+    uncache(archive);
+    return JSON.parse(extractFile(archive, 'package.json').toString('utf8')).version;
+  };
   const install = (installer) => {
     const result = spawnSync(installer, ['/S'], { stdio: 'inherit' });
     if (result.status !== 0) fail(`${installer} ended with ${result.status}`);
