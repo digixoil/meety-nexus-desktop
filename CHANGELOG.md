@@ -4,7 +4,7 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.4] - 2026-12-16
 
 ### Added
 
@@ -16,6 +16,13 @@ All notable changes are listed here. The format follows
 
 - The window steps aside when a meeting opens in the browser, so that the meeting is in front: it is
   minimized, or goes to the tray with "Keep running when closed".
+- The client of Meety Nexus 0.4.3 and Meety Nexus UI 0.1.1: the search field shows the focus like
+  every other control, and a question is no longer cancelled by a click inside its own box.
+
+### Known limits
+
+- The window of a meeting: tried on Linux; on Windows only by the automatic checks so far. Its
+  floating view shows one video.
 
 ## [0.1.3] - 2026-12-16
 

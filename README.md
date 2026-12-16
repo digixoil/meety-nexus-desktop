@@ -26,7 +26,7 @@ settings as its web client, plus what a desktop program can do. The meetings the
 - **Start at login**, close to the tray, diagnostics to copy (without codes or links), and a notice
   when a new version is out. All optional, all off at first except the notice.
 
-Windows and Linux. Tried with Meety Nexus 0.4.2 and Meety 0.4.2.
+Windows and Linux. Tried with Meety Nexus 0.4.3 and Meety 0.4.3.
 
 ## Install
 
