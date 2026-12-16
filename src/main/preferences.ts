@@ -5,6 +5,7 @@ export const defaultPreferences: DesktopPreferences = {
   closeToTray: false,
   startAtLogin: false,
   checkUpdates: true,
+  meetingsHere: false,
 };
 
 export class Preferences {
@@ -25,12 +26,16 @@ export class Preferences {
       const text = await this.#file.read();
       const stored: unknown = text === null ? null : JSON.parse(text);
       if (typeof stored === 'object' && stored !== null) {
-        const { closeToTray, startAtLogin, checkUpdates } = stored as Record<string, unknown>;
+        const { closeToTray, startAtLogin, checkUpdates, meetingsHere } = stored as Record<
+          string,
+          unknown
+        >;
         this.#current = {
           closeToTray: closeToTray === true,
           startAtLogin: startAtLogin === true,
           // On unless turned off: also for a file written before the setting existed.
           checkUpdates: checkUpdates !== false,
+          meetingsHere: meetingsHere === true,
         };
       }
     } catch {

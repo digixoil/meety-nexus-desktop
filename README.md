@@ -14,13 +14,14 @@
 
 **Calls on your own server, in a window of their own.** The desktop client for
 [Meety Nexus](https://github.com/russlank/meety-nexus): the same contacts, calls, history and
-settings as its web client, plus what a desktop program can do. Meetings open in your browser, in
+settings as its web client, plus what a desktop program can do. The meetings themselves run in
 [Meety](https://github.com/russlank/meety).
 
 - **Sign in with a code** from your Nexus server; the sign-in stays in the system's store for
   secrets, never in the window.
 - **Calls ring here** even when the window is closed to the tray, with a system notification.
-- **Meetings open by themselves** in the browser after you call or accept on this device.
+- **Meetings open by themselves** after you call or accept on this device: in the browser or, if you
+  choose so in the settings, in a window of their own.
 - **Invitation links** `meety-nexus-desktop://join?url=…` fill in the server and code.
 - **Start at login**, close to the tray, diagnostics to copy (without codes or links), and a notice
   when a new version is out. All optional, all off at first except the notice.
@@ -64,7 +65,8 @@ you sign in again after each start.
 
 - The window is sandboxed and loads only the program's own pages; it reaches the server through
   the main process, which holds the sign-in and strips it from everything the window sees.
-- Only meeting links that your server gave this device open in the browser.
+- Only meeting links that your server gave this device open. A meeting in a window of its own runs
+  apart from the program: no access to the sign-in, the files or the other windows.
 - The update check asks GitHub for the latest release of this program and nothing else; it can be
   turned off.
 

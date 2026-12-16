@@ -26,6 +26,7 @@ describe('preferences', () => {
       closeToTray: true,
       startAtLogin: false,
       checkUpdates: true,
+      meetingsHere: false,
     });
     if (process.platform !== 'win32') {
       expect((await stat(file)).mode & 0o777).toBe(0o600);
@@ -49,7 +50,12 @@ describe('preferences', () => {
       startAtLogin: true,
       other: true,
     } as never);
-    expect(changed).toEqual({ closeToTray: false, startAtLogin: true, checkUpdates: true });
+    expect(changed).toEqual({
+      closeToTray: false,
+      startAtLogin: true,
+      checkUpdates: true,
+      meetingsHere: false,
+    });
   });
 
   it('checks for updates unless turned off, also with a file from before the setting', async () => {

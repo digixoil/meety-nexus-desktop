@@ -46,6 +46,8 @@ for (const entry of entries) {
 for (const needed of [
   'build/main/index.js',
   'build/preload/index.cjs',
+  'build/preload/picker.cjs',
+  'build/renderer/picker.html',
   'build/renderer/index.html',
   'assets/icon.png',
   'LICENSE',

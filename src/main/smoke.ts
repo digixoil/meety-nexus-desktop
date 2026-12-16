@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import type { BrowserWindow } from 'electron';
 import { channels } from '../shared/bridge.js';
 import { isMeetingLink } from './meetings.js';
+import type { MeetingWindow } from './meeting-window.js';
+import type { ScreenPicker } from './screen-picker.js';
 import { releasePage } from './updates.js';
 
 /** A short check of the running program for the gates. First: the window has started, has no Node
@@ -194,7 +196,7 @@ export interface SmokeFixture {
 export async function runSmoke(
   window: BrowserWindow,
   fixture: SmokeFixture | null,
-  { show }: { show: () => void },
+  { show, ...meeting }: { show: () => void } & MeetingParts,
 ) {
   const result = (await window.webContents.executeJavaScript(basics)) as Record<string, unknown>;
   let passed =
@@ -233,6 +235,9 @@ export async function runSmoke(
       result.soak = soak;
       const update = smokeUpdates() ? await updateCheck(window, fixture) : null;
       result.update = update;
+      const page = process.env.NEXUS_DESKTOP_SMOKE_MEETING;
+      const own = page ? await meetingCheck(page, window, fixture, meeting) : null;
+      result.meeting = own;
       passed =
         steps.violations === 0 &&
         steps.clean &&
@@ -245,7 +250,8 @@ export async function runSmoke(
         soak.streams === 1 &&
         opened.length === 1 &&
         right &&
-        (update === null || update.passed);
+        (update === null || update.passed) &&
+        (own === null || own.passed);
     } catch (error) {
       result.flow = String(error);
       passed = false;
@@ -313,5 +319,98 @@ async function updateCheck(window: BrowserWindow, fixture: SmokeFixture) {
       fixture.announced().join(',') === offeredVersion &&
       opened.length === 1 &&
       opened[0] === releasePage(offeredVersion),
+  };
+}
+
+interface MeetingParts {
+  openMeeting: (link: string) => void;
+  meetingWindow: MeetingWindow;
+  picker: ScreenPicker;
+}
+
+async function until<T>(what: string, test: () => T | null | undefined | false, ms = 10_000) {
+  for (let waited = 0; waited < ms; waited += 50) {
+    const found = test();
+    if (found) return found;
+    await sleep(50);
+  }
+  throw new Error(`waited in vain: ${what}`);
+}
+
+/** The meeting in a window of the program, with a stand-in for its page: nothing of the program is
+ * in reach, only the origin of the meeting shows, and a screen is shared only when the person
+ * chooses one. */
+async function meetingCheck(
+  page: string,
+  main: BrowserWindow,
+  fixture: SmokeFixture,
+  { openMeeting, meetingWindow, picker }: MeetingParts,
+) {
+  const before = fixture.opened().length;
+  await main.webContents.executeJavaScript('window.desktop.setPreferences({ meetingsHere: true })');
+  openMeeting(page);
+  const window = await until('the window of the meeting', () => meetingWindow.window);
+  const contents = window.webContents;
+  if (contents.isLoading()) {
+    await new Promise<void>((done) => contents.once('did-finish-load', () => done()));
+  }
+  const run = (code: string) => contents.executeJavaScript(code, true) as Promise<unknown>;
+  const reach = await run(
+    '[typeof window.desktop, typeof window.picker, typeof process, typeof require].join()',
+  );
+  const permissions =
+    await run(`Promise.all(['camera', 'microphone', 'geolocation', 'notifications']
+    .map((name) => navigator.permissions.query({ name }).then(({ state }) => state)))
+    .then((states) => states.join())`);
+  const floating = await run('typeof documentPictureInPicture');
+  // The same meeting again: the window stays.
+  openMeeting(`${page}?launch=again`);
+  const same = meetingWindow.window === window;
+
+  // Sharing: refused when the person cancels, otherwise the chosen source.
+  const share = () =>
+    run(`navigator.mediaDevices.getDisplayMedia({ video: true }).then(
+      (stream) => { const kind = stream.getVideoTracks()[0]?.kind; stream.getTracks().forEach((track) => track.stop()); return kind; },
+      (error) => error.name)`);
+  const choose = async (code: string) => {
+    const asked = share();
+    const asking = await until('the question', () => picker.window);
+    await until('its page', () => asking.isVisible());
+    const choices = (await asking.webContents.executeJavaScript(`(async () => {
+      const buttons = () => [...document.querySelectorAll('button')];
+      for (let i = 0; i < 100 && !document.querySelector('.picker-list')?.children.length; i++)
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      const choices = document.querySelectorAll('.picker li button');
+      const count = choices.length;
+      const chosen = ${code};
+      setTimeout(() => chosen.click(), 50);
+      return count;
+    })()`)) as number;
+    return { answer: await asked, choices };
+  };
+  const cancelled = await choose('buttons().find((button) => button.textContent === "Cancel")');
+  // A machine without anything to share: only the refusal is checked.
+  const shared = cancelled.choices > 0 ? await choose('choices[0]') : null;
+
+  await run('void window.open("https://example.com/")');
+  await run('void (location.href = "https://example.org/")');
+  await sleep(500);
+  const stayed = contents.getURL() === page;
+  const opened = fixture.opened().slice(before).join();
+  await run('window.close()').catch(() => undefined);
+  await until('the end of the window', () => meetingWindow.window === null);
+  const result = { reach, permissions, floating, same, cancelled, shared, stayed, opened };
+  return {
+    ...result,
+    passed:
+      reach === 'undefined,undefined,undefined,undefined' &&
+      permissions === 'granted,granted,denied,denied' &&
+      floating === 'undefined' &&
+      same &&
+      cancelled.answer === 'NotAllowedError' &&
+      (shared === null || shared.answer === 'video') &&
+      stayed &&
+      opened === 'https://example.com/' &&
+      !main.isDestroyed(),
   };
 }

@@ -33,10 +33,12 @@ import {
   unsupported,
   type LoginItem,
 } from './login.js';
+import { MeetingWindow } from './meeting-window.js';
 import { Meetings } from './meetings.js';
 import { Preferences } from './preferences.js';
 import { Presence } from './presence.js';
 import { Profile, type Vault } from './profile.js';
+import { ScreenPicker } from './screen-picker.js';
 import { runSmoke, smokeProfile, smokeServer, smokeUpdates } from './smoke.js';
 import { releasePage, releasesFeed, Updates } from './updates.js';
 import { createMainWindow, protectSession } from './window.js';
@@ -82,6 +84,7 @@ const systemNames: Partial<Record<NodeJS.Platform, string>> = {
 };
 
 let window: BrowserWindow | null = null;
+let meetingWindow: MeetingWindow | null = null;
 /** An invitation from a link of the program, until the window takes it. */
 let invitation = invitationIn(process.argv);
 /** The window has asked for its state, so it listens for invitations. */
@@ -130,6 +133,8 @@ if (!app.requestSingleInstanceLock()) {
 
 function showWindow() {
   if (!window || window.isDestroyed()) {
+    // Closed while a meeting goes on in its own window.
+    meetingWindow?.show();
     return;
   }
   if (window.isMinimized()) window.restore();
@@ -153,8 +158,9 @@ async function start() {
       await preferences.change({ startAtLogin: atLogin }).catch(() => undefined);
     }
   }
+  const icon = join(build, '..', 'assets', 'icon.png');
   const presence = new Presence({
-    icon: join(build, '..', 'assets', 'icon.png'),
+    icon,
     show: showWindow,
     quit: () => app.quit(),
   });
@@ -214,18 +220,40 @@ async function start() {
   );
   updates.enable(preferences.current.checkUpdates);
   app.on('before-quit', () => updates.stop());
-  const meetings = new Meetings((link) => {
-    if (smoke) {
-      opened.push(link);
-      return;
-    }
-    shell.openExternal(link).then(
-      () => {
-        if (window && !window.isDestroyed()) presence.stepAside(window);
-      },
-      () => console.warn('The meeting did not open in the browser.'),
-    );
+  const picker = new ScreenPicker({ preload: join(build, 'preload', 'picker.cjs'), icon });
+  const ownWindow = new MeetingWindow({
+    icon,
+    devTools: !app.isPackaged,
+    picker,
+    openInBrowser: openExternal,
   });
+  meetingWindow = ownWindow;
+  const openMeeting = (link: string) => {
+    if (preferences.current.meetingsHere) {
+      ownWindow.open(link);
+    } else if (smoke) {
+      opened.push(link);
+    } else {
+      shell.openExternal(link).then(
+        () => {
+          if (window && !window.isDestroyed()) presence.stepAside(window);
+        },
+        () => console.warn('The meeting did not open in the browser.'),
+      );
+    }
+  };
+  const meetings = new Meetings(openMeeting);
+  // Signed out: nothing of the meetings stays.
+  const followSignIn = () =>
+    profile.lifetime.addEventListener(
+      'abort',
+      () => {
+        if (profile.token === null) void ownWindow.forget();
+        setImmediate(followSignIn); // the next lifetime begins after this event
+      },
+      { once: true },
+    );
+  followSignIn();
   const gateway = new Gateway(
     profile,
     (input, init) => net.fetch(String(input), init),
@@ -293,6 +321,7 @@ async function start() {
     const next: Partial<DesktopPreferences> = {};
     if (typeof asked.closeToTray === 'boolean') next.closeToTray = asked.closeToTray;
     if (typeof asked.checkUpdates === 'boolean') next.checkUpdates = asked.checkUpdates;
+    if (typeof asked.meetingsHere === 'boolean') next.meetingsHere = asked.meetingsHere;
     if (typeof asked.startAtLogin === 'boolean' && login.supported) {
       await login.set(asked.startAtLogin).catch(() => undefined);
       next.startAtLogin = await login.isOn().catch(() => false);
@@ -315,6 +344,7 @@ async function start() {
         (process.platform === 'linux'
           ? ` (store: ${safeStorage.getSelectedStorageBackend()})`
           : ''),
+      `Meetings: ${preferences.current.meetingsHere ? 'own window' : 'browser'}`,
       `Tray: ${preferences.current.closeToTray ? 'on' : 'off'}`,
       `Start at login: ${login.supported ? (preferences.current.startAtLogin ? 'on' : 'off') : 'not available'}`,
       `Updates: ${updates.state.status === 'unsupported' ? 'not available' : `${preferences.current.checkUpdates ? 'on' : 'off'}, ${updates.state.status}`}`,
@@ -336,7 +366,7 @@ async function start() {
   window = createMainWindow({
     preload: join(build, 'preload', 'index.cjs'),
     devTools: !app.isPackaged,
-    icon: join(build, '..', 'assets', 'icon.png'),
+    icon,
     // Started at login with the tray: it waits there.
     hidden: process.argv.includes(atLoginArgument) && presence.inTray,
     openLink: (address) => {
@@ -360,7 +390,7 @@ async function start() {
           streams: () => gateway.openStreams,
           announced: () => announced,
         },
-        { show: showWindow },
+        { show: showWindow, openMeeting, meetingWindow: ownWindow, picker },
       ),
     );
   }

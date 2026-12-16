@@ -14,6 +14,7 @@ export default defineConfig({
     outDir: '../../build/renderer',
     emptyOutDir: true,
     sourcemap: false,
+    rollupOptions: { input: ['src/renderer/index.html', 'src/renderer/picker.html'] },
     // Fonts stay files: the page policy allows no font inside a style sheet.
     assetsInlineLimit: 0,
   },

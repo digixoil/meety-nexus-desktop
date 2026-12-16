@@ -61,6 +61,19 @@ export function DesktopSettings({ bridge, state }: { bridge: DesktopBridge; stat
         }
       />
       <ItemRow
+        title="Meetings in a window of their own"
+        meta="Instead of the browser."
+        labelFor="meetings"
+        trailing={
+          <Switch
+            id="meetings"
+            checked={preferences.meetingsHere}
+            disabled={busy}
+            onChange={({ target }) => change({ meetingsHere: target.checked })}
+          />
+        }
+      />
+      <ItemRow
         title="Start at login"
         meta={state.startAtLoginSupported ? undefined : 'Not available in this version.'}
         labelFor="login"

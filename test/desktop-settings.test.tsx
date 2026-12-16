@@ -15,7 +15,12 @@ function setup(updates: UpdateState) {
     setPreferences: vi.fn(async (change: object) => ({ ...state.preferences, ...change })),
   };
   const state = {
-    preferences: { closeToTray: false, startAtLogin: false, checkUpdates: true },
+    preferences: {
+      closeToTray: false,
+      startAtLogin: false,
+      checkUpdates: true,
+      meetingsHere: false,
+    },
     startAtLoginSupported: true,
     versions: { desktop: '0.1.0', electron: '45', chrome: '145' },
     updates,

@@ -2,8 +2,8 @@ import type { Platform } from '@meety-labs/nexus-client/core';
 import { BrowserNotifications, BrowserSound } from '@meety-labs/nexus-client/browser';
 import type { DesktopBridge } from '../shared/bridge';
 
-/** The place the communication client runs in: one window of the program. Meetings open in the
- * browser of the system, through the main process. */
+/** The place the communication client runs in: one window of the program. The main process
+ * opens meetings, in the browser of the system or in a window of their own. */
 export function desktopPlatform(bridge: DesktopBridge, deviceName: string) {
   let offered: string | null = null;
   const codeListeners = new Set<(code: string) => void>();

@@ -30,6 +30,7 @@ const child = spawn(electron, ['.', ...link], {
     NEXUS_DESKTOP_SMOKE_CODE: real ? process.env.NEXUS_DESKTOP_SMOKE_CODE : smokeCode,
     NEXUS_DESKTOP_SMOKE_CONTACT: real ? process.env.NEXUS_DESKTOP_SMOKE_CONTACT : smokeContact,
     NEXUS_DESKTOP_SMOKE_LINK: real ? '' : meetingLink,
+    NEXUS_DESKTOP_SMOKE_MEETING: real ? '' : `${nexus.origin}/meeting`,
     NEXUS_DESKTOP_SMOKE_INVITED: real ? '0' : '1',
     NEXUS_DESKTOP_SMOKE_UPDATES: real ? '' : `${nexus.origin}/releases/latest`,
     NEXUS_DESKTOP_SMOKE_AXE: createRequire(import.meta.url).resolve('axe-core/axe.min.js'),

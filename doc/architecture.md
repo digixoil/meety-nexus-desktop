@@ -18,7 +18,7 @@ ESLint enforces the column "May use".
 
 ## The window
 
-- Sandboxed, context isolation on, no Node, no webviews, no other windows, no navigation away from
+- Sandboxed, context isolation on, no Node, no webviews, no windows opened by the page, no navigation away from
   its own pages, no downloads. Developer tools only in unpacked builds.
 - Its pages come from the program itself at `nexus-app://app/`, never from a server, under the same
   Content Security Policy as the web client of Nexus.
@@ -71,7 +71,8 @@ meeting link or history.
 
 ## Meetings
 
-Meetings open in the browser of the system, never in the program's window.
+Meetings open in the browser of the system or, when chosen in the settings, in a window of their own.
+Never in the window of the client.
 
 - The gateway passes the server's answer to a request to join (`POST /calls/{id}/join`) on to the
   window, and the main process remembers the latest link until the sign-in changes.
@@ -83,6 +84,27 @@ Meetings open in the browser of the system, never in the program's window.
 - Once the browser has taken the link, the window steps aside (minimized, or hidden with the tray):
   the system does not let the browser come to the front while the window has the focus.
 - Links are secrets: they are never written to the profile or the log.
+
+### The window of a meeting
+
+It shows a page from a server, so it shares nothing with the program (`meeting-window.ts`):
+
+- A session of its own (`persist:meeting`), no preload script and no bridge, sandboxed, no Node, no
+  downloads. The session stays on disk so that Meety does not ask for a name in every meeting;
+  signing out closes the window and clears it.
+- Only the origin of the meeting link shows. A page that opens elsewhere, such as "Feedback", goes to
+  the browser of the system, HTTPS only.
+- Camera, microphone, sharing a screen, keeping the screen on, full screen and copying the link are
+  allowed, for that origin only. Everything else is refused.
+- Electron has no question for what to share, so the program asks in a small window of its own
+  (`screen-picker.ts`, `picker.html`) with a bridge of two calls. On Wayland the system asks.
+- One window, because a user has one call at a time: the same meeting comes to the front, another one
+  takes its place.
+- Closing it leaves the meeting, and "Leave" closes it. While the call runs, "Open meeting" brings
+  it back.
+- If the page cannot be reached, the link opens in the browser.
+- Electron offers the interface for floating documents but cannot show one, so it is switched off and
+  Meety floats a single video.
 
 ## Sign-in
 
@@ -169,7 +191,10 @@ data in a folder "Meety Nexus Desktop", invitation scheme `meety-nexus-desktop`.
     stream again, exactly one stream is open. The growth of the page's heap is reported, not judged;
   - asked for new versions, a stand-in feed offers one: it is told once, and the page opened is that
     of the version, not the address in the answer;
-  - the policy has blocked nothing. In the smoke nothing really opens. With
+  - the window of a meeting, with a stand-in page: nothing of the program in reach, only the named
+    permissions, other addresses refused or given to the browser, sharing refused on "Cancel" and
+    otherwise the chosen source;
+  - the policy has blocked nothing. In the smoke the browser never opens. With
     `NEXUS_DESKTOP_SMOKE_SERVER`, `_CODE` and `_CONTACT` (`login:Display Name`) the same smoke runs
     against a real server, for example a local installation; another device has to accept the call. The smoke mode
     works only in unpacked builds.

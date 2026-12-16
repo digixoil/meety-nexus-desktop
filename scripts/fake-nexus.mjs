@@ -48,6 +48,11 @@ export function startFakeNexus() {
           html_url: 'https://example.invalid/not-the-release-page',
         });
       }
+      // A stand-in for the page of a meeting.
+      if (route === 'GET /meeting') {
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        return response.end('<!doctype html><title>Meeting</title><p>In the meeting');
+      }
       if (route === 'GET /version') {
         return send(response, 200, { product: 'Meety Nexus', version: serverVersion, commit: '0' });
       }

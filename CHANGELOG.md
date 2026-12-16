@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings → Desktop → "Meetings in a window of their own": meetings open in the program instead of
+  the browser, always in front. The window is kept apart from the program and the sign-in. Off at
+  first.
+
 ### Changed
 
 - The window steps aside when a meeting opens in the browser, so that the meeting is in front: it is

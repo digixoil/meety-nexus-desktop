@@ -1,4 +1,4 @@
-/** Meetings open in the browser of the system, never in the program's window. Only links that the
+/** When which meeting opens; where it opens is the choice of the person. Only links that the
  * server gave this device for the present sign-in are opened: the window cannot name others. */
 
 const longestLink = 2048;

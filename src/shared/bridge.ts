@@ -11,6 +11,8 @@ export interface DesktopPreferences {
   startAtLogin: boolean;
   /** Looks for a newer version now and then (installed builds only). */
   checkUpdates: boolean;
+  /** Meetings open in a window of the program instead of the browser of the system. */
+  meetingsHere: boolean;
 }
 
 /** The last look for a newer version. Nothing is downloaded: a new version is installed from its
