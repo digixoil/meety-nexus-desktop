@@ -7,6 +7,7 @@
 #   ci/gates.sh package  the installer of this platform and a check of the packaged program
 #   ci/gates.sh install  version A installed, then B over it, both started (Windows: uninstalled)
 #   ci/gates.sh deb      the same with the .deb through apt, then removed (Linux; sudo, or Docker)
+#   ci/gates.sh pictures takes the pictures in doc/images again (Linux, Docker)
 #   ci/gates.sh          fast and smoke; the smoke on Linux in the Playwright image through Docker
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -49,6 +50,22 @@ graphical_container() {
   docker run --rm --init --ipc host --security-opt seccomp=unconfined -u pwuser \
     -v "$PWD:/w:ro" -w /w mcr.microsoft.com/playwright:v1.65.2-noble \
     sh -c "Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 & sleep 1; DISPLAY=:99 node $*"
+}
+
+# The packaged program, as people see it, against a stand-in for Nexus.
+pictures() {
+  [ -d node_modules ] || npm ci --no-audit --no-fund
+  npm run --silent package
+  step "pictures"
+  local out
+  out="$(mktemp -d)"
+  chmod 777 "$out" # The user of the image is another one.
+  docker run --rm --init --ipc host --security-opt seccomp=unconfined -u pwuser \
+    -v "$PWD:/w:ro" -v "$out:/out" -w /w mcr.microsoft.com/playwright:v1.65.2-noble \
+    sh -c "Xvfb :99 -screen 0 1280x1400x24 -nolisten tcp >/dev/null 2>&1 & sleep 1; DISPLAY=:99 node scripts/pictures.mjs release/linux-unpacked/meety-nexus-desktop /out"
+  mkdir -p doc/images
+  cp "$out"/*.png doc/images/
+  rm -rf "$out" 2>/dev/null || true
 }
 
 smoke() {
@@ -152,6 +169,7 @@ case "$what" in
   package) package ;;
   install) install ;;
   deb) deb ;;
+  pictures) pictures ;;
   all)
     fast
     if [ "$(uname -s)" = Linux ]; then
@@ -162,6 +180,6 @@ case "$what" in
       smoke
     fi
     ;;
-  *) echo "usage: ci/gates.sh [fast|smoke|package|install|deb]" >&2; exit 2 ;;
+  *) echo "usage: ci/gates.sh [fast|smoke|package|install|deb|pictures]" >&2; exit 2 ;;
 esac
 printf '\n==== gates passed (%s)\n' "$what"

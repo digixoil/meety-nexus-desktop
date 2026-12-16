@@ -28,6 +28,9 @@ ESLint enforces the column "May use".
 - The list of routes belongs to the program, as a limit on the window. A unit test runs every method
   of the installed client through it, so a client with a new request fails the gates until the list
   has the route.
+- Pictures of people come the same way, with the address that the web client uses too. The main process
+  fetches six at a time and keeps up to 300 in memory for the sign-in; the content at an address never
+  changes. Only PNG and JPEG pass.
 - `window.desktop` offers:
   - the state (server, versions, preferences);
   - choosing or forgetting a server;
@@ -74,12 +77,14 @@ meeting link or history.
 Meetings open in the browser of the system or, when chosen in the settings, in a window of their own.
 Never in the window of the client.
 
-- The gateway passes the server's answer to a request to join (`POST /calls/{id}/join`) on to the
-  window, and the main process remembers the latest link until the sign-in changes.
+- The gateway passes the server's answer to a request to join (`POST /calls/{id}/join`) or to create a
+  meeting (`POST /meetings`) on to the window, and the main process remembers the latest link of each
+  until the sign-in changes.
 - After the person has called or accepted on this device, the main process opens the meeting by
   itself as soon as its link is known (within three minutes). Otherwise, for example after a
   restart during a call, it opens only when the person chooses "Open meeting".
-- The window can ask to open an address, but only the remembered meeting link opens: HTTPS, or HTTP on
+- A meeting without a call never opens by itself, only when the person presses "Open".
+- The window can ask to open an address, but only a remembered meeting link opens: HTTPS, or HTTP on
   the own machine for development, without a user name or password.
 - Once the browser has taken the link, the window steps aside (minimized, or hidden with the tray):
   the system does not let the browser come to the front while the window has the focus.
@@ -108,8 +113,12 @@ It shows a page from a server, so it shares nothing with the program (`meeting-w
 
 ## Sign-in
 
-- A device signs in with a one-time code, as on the web. The server's answer carries the device's
+- A device signs in with a one-time code, from the administrator or by e-mail, as on the web. The server's answer carries the device's
   token; the main process keeps it and gives the window the answer without it.
+- The main process chooses the token and sends it with the code. If the answer is lost, the same code
+  and token give the same device. A server before 0.4.4 chooses the token itself.
+- Whether the server sends codes by e-mail, and asking for one, goes through without a sign-in and
+  never carries the token.
 - The token is encrypted by the system's store for secrets (Keychain, DPAPI, a desktop keyring
   through Electron's `safeStorage`). A plain-text store does not count: without a protected store
   the sign-in lasts only until the program ends. While signed out, a bar names the server, says
@@ -171,6 +180,9 @@ data in a folder "Meety Nexus Desktop", invitation scheme `meety-nexus-desktop`.
   name the version of `package.json` (`ci/check-version.sh`).
 
 ## Checks
+
+`ci/gates.sh pictures` takes the pictures of the documentation from the packaged program, against the
+stand-in of the smoke with drawn people (`scripts/pictures.mjs`).
 
 - Unit tests (`test/`): addresses and invitation links, profile, preferences, new versions, the
   Desktop settings, start at login on Linux, gateway, meetings, invitations, the own pages, the

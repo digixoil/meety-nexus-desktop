@@ -12,7 +12,8 @@ const other = { id: randomUUID(), loginName: 'bea', displayName: 'Bea Smoke' };
 export const smokeContact = `${other.loginName}:${other.displayName}`;
 const device = { id: randomUUID(), name: 'Desktop' };
 
-export function startFakeNexus() {
+/** `answers` adds or replaces answers for a signed-in device, by route: an object, or the bytes of a PNG. */
+export function startFakeNexus({ person = me, version = serverVersion, answers = {} } = {}) {
   let revision = 1;
   let current = null;
   const streams = new Set();
@@ -54,20 +55,26 @@ export function startFakeNexus() {
         return response.end('<!doctype html><title>Meeting</title><p>In the meeting');
       }
       if (route === 'GET /version') {
-        return send(response, 200, { product: 'Meety Nexus', version: serverVersion, commit: '0' });
+        return send(response, 200, { product: 'Meety Nexus', version, commit: '0' });
       }
       if (route === 'POST /devices') {
         const { code } = JSON.parse(body || '{}');
         return code === smokeCode
-          ? send(response, 201, { token, user: me, device })
+          ? send(response, 201, { token, user: person, device })
           : problem(response, 400, 'invalid-code');
       }
       if (request.headers.authorization !== `Bearer ${token}`) {
         return problem(response, 401, 'sign-in-required');
       }
+      const answer = answers[route];
+      if (Buffer.isBuffer(answer)) {
+        response.writeHead(200, { 'Content-Type': 'image/png' });
+        return response.end(answer);
+      }
+      if (answer) return send(response, 200, answer);
       switch (route) {
         case 'GET /me':
-          return send(response, 200, { user: me, device });
+          return send(response, 200, { user: person, device });
         case 'GET /settings':
           return send(response, 200, { version: 1, settings: {} });
         case 'GET /calls/current':

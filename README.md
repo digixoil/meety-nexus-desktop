@@ -17,16 +17,24 @@
 settings as its web client, plus what a desktop program can do. The meetings themselves run in
 [Meety](https://github.com/russlank/meety).
 
-- **Sign in with a code** from your Nexus server; the sign-in stays in the system's store for
-  secrets, never in the window.
+<p align="center">
+  <img src="doc/images/contacts.png" width="720" alt="Contacts with pictures, one of them connected, and the details with the buttons to call">
+</p>
+
+- **Everything of the web client**: contacts with pictures, who of them is connected, calls, history,
+  and **new meetings** with a link for guests. What your server offers depends on its version and settings.
+- **Sign in with a code** from your Nexus server, or by e-mail if it allows that; the sign-in stays in
+  the system's store for secrets, never in the window.
 - **Calls ring here** even when the window is closed to the tray, with a system notification.
 - **Meetings open by themselves** after you call or accept on this device: in the browser or, if you
-  choose so in the settings, in a window of their own.
+  choose so in the settings, in a window of their own. A new meeting without a call opens when you
+  press **Open**.
 - **Invitation links** `meety-nexus-desktop://join?url=…` fill in the server and code.
 - **Start at login**, close to the tray, diagnostics to copy (without codes or links), and a notice
   when a new version is out. All optional, all off at first except the notice.
 
-Windows and Linux. Tried with Meety Nexus 0.4.4 and Meety 0.4.3.
+Windows and Linux. Tried with Meety Nexus 0.4.4 and Meety 0.4.3. Servers before 0.4.4 work too, without
+pictures, "Connected", new meetings and e-mail.
 
 ## Install
 
@@ -61,6 +69,32 @@ Known limits of each version are in the [changelog](CHANGELOG.md).
 On Linux the sign-in is kept only with a store for secrets (GNOME Keyring, KWallet); without one
 you sign in again after each start.
 
+## First start
+
+1. Type the address of your Nexus server, or paste the invitation link that you got, and press
+   **Continue**.
+
+   <img src="doc/images/server.png" width="480" alt="The address of the server or an invitation link">
+
+2. Type the code, if it is not there already, and a name for this device. Press **Sign in**.
+
+How to call, create meetings, and set your picture and e-mail address is in the
+[user guide of Meety Nexus](https://github.com/russlank/meety-nexus/blob/main/doc/user-guide.md): the
+pages are the same. Where it speaks of the browser, the program does it itself, except for meetings
+(see below) and the install symbol.
+
+**Settings → Desktop** has what only the program can do:
+
+<img src="doc/images/settings.png" width="560" alt="Settings of the program: keep running when closed, meetings in a window of their own, start at login, check for updates, diagnostics">
+
+| Setting                           | What it does                                                                      |
+| --------------------------------- | --------------------------------------------------------------------------------- |
+| Keep running when closed          | Closing the window hides it in the tray, and calls still ring. Quit from the tray |
+| Meetings in a window of their own | Meetings open in the program instead of the browser                               |
+| Start at login                    | The program starts with your computer; with the tray switched on, it waits there  |
+| Check for updates                 | Tells you about a new version. You install it yourself                            |
+| Diagnostics                       | Copies versions and state for a report of a problem, without codes or links       |
+
 ## Privacy and security
 
 - The window is sandboxed and loads only the program's own pages; it reaches the server through
@@ -93,6 +127,7 @@ npm start                 # build, then open the program
 | `npm run package`      | the installer of this platform in `release/`: AppImage on Linux, NSIS setup on Windows (unsigned) |
 | `ci/gates.sh package`  | the installer and a check of the packaged program: contents, identity, fuses, a start             |
 | `ci/gates.sh install`  | version A installed, then B over it as after an update, both started; on Windows also uninstalled |
+| `ci/gates.sh pictures` | takes the pictures in `doc/images` again, from the packaged program (Linux, Docker)               |
 | `ci/gates.sh`          | all of it, as the pipelines run it (`fast`, `smoke`, or both)                                     |
 
 The smoke needs a graphical session. On Linux without one, `ci/gates.sh smoke` starts Xvfb if it is
