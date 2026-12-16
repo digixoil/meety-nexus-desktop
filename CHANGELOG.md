@@ -6,14 +6,17 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-16
+
 ### Added
 
-- With Meety Nexus 0.5: pictures, who of your contacts is connected, new meetings, an e-mail address, and
+- With Meety Nexus 0.4.4: pictures, who of your contacts is connected, new meetings, an e-mail address, and
   codes to sign in by e-mail. Older servers work as before.
 
 ### Changed
 
-- If the answer to a sign-in is lost, the same code works again (Meety Nexus 0.5).
+- If the answer to a sign-in is lost, the same code works again (Meety Nexus 0.4.4).
+- The client of Meety Nexus 0.4.4 and Meety Nexus UI 0.2.0.
 
 ## [0.1.4] - 2026-12-16
 
