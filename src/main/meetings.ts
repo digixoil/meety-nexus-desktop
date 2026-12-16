@@ -23,7 +23,8 @@ export class Meetings {
   readonly #open: (link: string) => void;
   readonly #now: () => number;
   readonly #waiting: number;
-  readonly #known = new Set<string>();
+  /** Only the latest: a user has one call at a time. */
+  #known: { link: string; lifetime: AbortSignal } | null = null;
   #expectedUntil = 0;
 
   /** @param waiting Milliseconds after a call or an accept in which the meeting opens by itself. */
@@ -43,13 +44,13 @@ export class Meetings {
     this.#expectedUntil = 0;
   }
 
-  /** The server has answered a request to join with this link. It is known until `lifetime` ends. */
+  /** The server has answered a request to join with this link. It is known until the
+   * next one, or until `lifetime` ends. */
   learned(link: unknown, lifetime: AbortSignal) {
     if (!isMeetingLink(link) || lifetime.aborted) {
       return;
     }
-    this.#known.add(link);
-    lifetime.addEventListener('abort', () => this.#known.delete(link), { once: true });
+    this.#known = { link, lifetime };
     if (this.#now() < this.#expectedUntil) {
       this.#expectedUntil = 0;
       this.#open(link);
@@ -58,7 +59,7 @@ export class Meetings {
 
   /** The window asks to open an address. Returns whether it was a known meeting. */
   request(address: string): boolean {
-    if (!this.#known.has(address)) {
+    if (this.#known?.link !== address || this.#known.lifetime.aborted) {
       return false;
     }
     this.#open(address);

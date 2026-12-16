@@ -8,7 +8,8 @@ import type { Profile } from './profile.js';
 const namespace = 'urn:meety-nexus:';
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 
-/** The routes of the Client API that the communication client uses. */
+/** The routes of the Client API that the communication client uses. `test/client-routes.test.ts`
+ * runs every request of the installed client through them. */
 const routes: Record<string, RegExp> = {
   GET: new RegExp(`^/(?:me|devices|users|directory|settings|events|calls(?:/current|/${uuid})?)$`),
   POST: new RegExp(
@@ -42,10 +43,13 @@ export const defaultLimits: GatewayLimits = {
 const problem = (status: number, type: string, headers: Record<string, string> = {}) =>
   Response.json({ type: namespace + type }, { status, headers });
 
+const longestVersionAnswer = 4096;
+/** Also keeps text of another program at this address out of the diagnostics. */
+const versionPattern = /^\d[0-9A-Za-z.+-]{0,63}$/;
+
 class TooLong extends Error {}
 
-/** Reads a body up to `limit` bytes; cancels it as soon as it is longer. */
-/** The body, at most `limit` bytes; more throws. */
+/** Reads a body of at most `limit` bytes; a longer one is cancelled and throws. */
 export async function readLimited(
   body: ReadableStream<Uint8Array> | null,
   limit: number,
@@ -104,6 +108,30 @@ export class Gateway {
   /** Event streams that are open now. */
   get openStreams() {
     return this.#streams;
+  }
+
+  /** What the selected server says about its version, or `null` if it does not answer like Nexus in
+   * time. Public on the server: asked without the token. */
+  async serverVersion(timeout = this.#limits.timeout): Promise<string | null> {
+    const { server, lifetime } = this.#profile;
+    if (server === null) {
+      return null;
+    }
+    try {
+      const answer = await this.#fetch(`${server}/version`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.any([lifetime, AbortSignal.timeout(timeout)]),
+        redirect: 'error',
+        credentials: 'omit',
+        cache: 'no-store',
+      });
+      const text = new TextDecoder().decode(await readLimited(answer.body, longestVersionAnswer));
+      const body: unknown = answer.ok ? JSON.parse(text) : null;
+      const version = isRecord(body) ? body.version : null;
+      return typeof version === 'string' && versionPattern.test(version) ? version : null;
+    } catch {
+      return null;
+    }
   }
 
   async handle(request: Request): Promise<Response> {
@@ -271,21 +299,25 @@ export class Gateway {
   /** Passes a stream on until the window, the server or the lifetime ends it. */
   #relay(body: ReadableStream<Uint8Array>, ended: () => void) {
     const reader = body.getReader();
+    const lifetime = this.#profile.lifetime;
     let open = true;
+    // The sign-in outlives many streams: each takes its listener along when it ends.
     const end = () => {
       if (open) {
         open = false;
+        lifetime.removeEventListener('abort', onSessionChange);
         ended();
         void reader.cancel().catch(() => undefined);
       }
     };
-    const lifetime = this.#profile.lifetime;
+    let onSessionChange = () => end();
     return new ReadableStream<Uint8Array>({
       start(controller) {
-        lifetime.addEventListener('abort', () => {
-          if (open) controller.error(new Error('session changed'));
+        onSessionChange = () => {
+          controller.error(new Error('session changed'));
           end();
-        });
+        };
+        lifetime.addEventListener('abort', onSessionChange);
       },
       async pull(controller) {
         try {

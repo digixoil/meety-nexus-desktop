@@ -102,7 +102,7 @@ function loginItem(): LoginItem {
     return unsupported;
   }
   if (process.platform === 'win32' || process.platform === 'darwin') {
-    return systemLoginItem(app);
+    return systemLoginItem(app); // macOS: no packages and no checks yet
   }
   if (process.platform === 'linux') {
     // The AppImage by its own path (the program inside lives only while it runs); a package by
@@ -298,6 +298,7 @@ async function start() {
       `Electron ${process.versions.electron}, Chromium ${process.versions.chrome}, Node.js ${process.versions.node}`,
       `System: ${process.platform} ${process.getSystemVersion()} ${process.arch}`,
       `Server: ${profile.server ?? 'none'}`,
+      `Meety Nexus: ${(await gateway.serverVersion(3_000)) ?? 'unknown'}`,
       `Signed in: ${profile.token !== null ? 'yes' : 'no'}`,
       `Sign-in kept after quitting: ${profile.savedSignIn ? 'yes' : 'no'}` +
         (process.platform === 'linux'

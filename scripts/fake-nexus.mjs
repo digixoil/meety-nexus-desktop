@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 
 export const smokeCode = 'SMOK-E123-4567';
+export const serverVersion = '9.8.7-smoke';
 export const meetingLink = 'https://meet.example.test/r/smoke-room';
 const token = `smoke-${randomUUID()}`;
 const me = { id: randomUUID(), loginName: 'ada', displayName: 'Ada Smoke' };
@@ -46,6 +47,9 @@ export function startFakeNexus() {
           prerelease: false,
           html_url: 'https://example.invalid/not-the-release-page',
         });
+      }
+      if (route === 'GET /version') {
+        return send(response, 200, { product: 'Meety Nexus', version: serverVersion, commit: '0' });
       }
       if (route === 'POST /devices') {
         const { code } = JSON.parse(body || '{}');

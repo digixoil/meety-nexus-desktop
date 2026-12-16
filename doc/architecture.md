@@ -23,7 +23,11 @@ ESLint enforces the column "May use".
 - Its pages come from the program itself at `nexus-app://app/`, never from a server, under the same
   Content Security Policy as the web client of Nexus.
 - It reaches the server only at `nexus-app://app/api/v1/…`. The main process (`gateway.ts`) passes
-  on the routes of the Client API, with limits on size, number and time, and adds the token.
+  on the routes of the Client API, with limits on size, number and time, and adds the token. The
+  version of the server (`/version`) is asked without the token.
+- The list of routes belongs to the program, as a limit on the window. A unit test runs every method
+  of the installed client through it, so a client with a new request fails the gates until the list
+  has the route.
 - `window.desktop` offers:
   - the state (server, versions, preferences);
   - choosing or forgetting a server;
@@ -61,20 +65,20 @@ ESLint enforces the column "May use".
 
 ## Diagnostics
 
-"Copy" under Settings → Desktop puts on the clipboard: versions, the system, the server, whether
-signed in and whether the sign-in is kept, and the preferences. No token, code, meeting link or
-history.
+"Copy" under Settings → Desktop puts on the clipboard: versions, the system, the server and its
+version, whether signed in and whether the sign-in is kept, and the preferences. No token, code,
+meeting link or history.
 
 ## Meetings
 
 Meetings open in the browser of the system, never in the program's window.
 
 - The gateway passes the server's answer to a request to join (`POST /calls/{id}/join`) on to the
-  window, and the main process remembers its link until the sign-in changes.
+  window, and the main process remembers the latest link until the sign-in changes.
 - After the person has called or accepted on this device, the main process opens the meeting by
   itself as soon as its link is known (within three minutes). Otherwise, for example after a
   restart during a call, it opens only when the person chooses "Open meeting".
-- The window can ask to open an address, but only remembered meeting links open: HTTPS, or HTTP on
+- The window can ask to open an address, but only the remembered meeting link opens: HTTPS, or HTTP on
   the own machine for development, without a user name or password.
 - Links are secrets: they are never written to the profile or the log.
 
@@ -154,7 +158,7 @@ data in a folder "Meety Nexus Desktop", invitation scheme `meety-nexus-desktop`.
   invitation link, it finds the server and the code filled in. It first tries an address where
   nothing answers and comes back from it, then signs in, calls, and checks:
   - the meeting has been handed to the browser once;
-  - the diagnostics name no code or link;
+  - the diagnostics name no code or link; they and the settings name the version of the server;
   - with the tray chosen, closing hides the window, and showing brings it back;
   - accessibility: axe (WCAG 2.2 A and AA, as in the checks of the library) finds nothing on the
     server choice, on the sign-in with the server bar, and in the settings with the Desktop part, light

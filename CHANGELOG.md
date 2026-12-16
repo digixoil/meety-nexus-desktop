@@ -6,6 +6,19 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings and the copied diagnostics name the version of the Nexus server.
+- README: what is checked on which system.
+
+### Fixed
+
+- An ended event stream and the links of earlier calls no longer stay in memory until sign-out.
+
+### Changed
+
+- Checks: every request of the installed client must pass the program's list of allowed routes.
+
 ## [0.1.2] - 2026-12-14
 
 ### Added

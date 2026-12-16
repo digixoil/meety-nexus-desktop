@@ -254,4 +254,43 @@ describe('the gateway', () => {
     await profile.signedIn(token);
     expect((await limited.handle(new Request(`${app}/events`))).status).toBe(200);
   });
+
+  it('an ended stream leaves no listener on the sign-in', async () => {
+    await profile.signedIn(token);
+    const added = vi.spyOn(profile.lifetime, 'addEventListener');
+    const removed = vi.spyOn(profile.lifetime, 'removeEventListener');
+    answer = () =>
+      new Response('data: x\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
+    const relaying = gateway();
+    for (let round = 0; round < 20; round++) {
+      await (await relaying.handle(new Request(`${app}/events`))).text();
+      await (await relaying.handle(new Request(`${app}/events`))).body?.cancel();
+    }
+    expect(relaying.openStreams).toBe(0);
+    expect(added).toHaveBeenCalledTimes(40);
+    expect(removed.mock.calls.map(([, listener]) => listener)).toEqual(
+      added.mock.calls.map(([, listener]) => listener),
+    );
+  });
+
+  it('asks for the version of the server without the token', async () => {
+    await profile.signedIn(token);
+    answer = () => json({ product: 'Meety Nexus', version: '0.4.2', commit: 'a21c45eacb' });
+    expect(await gateway().serverVersion()).toBe('0.4.2');
+    expect(only().url).toBe(`${server}/version`);
+    expect(header(only(), 'Authorization')).toBeUndefined();
+    expect(only().init.redirect).toBe('error');
+  });
+
+  it.each([
+    ['an error', () => json({ version: '0.4.2' }, 500)],
+    ['no version', () => json({})],
+    ['other text', () => json({ version: 'see https://example.com' })],
+    ['a page', () => new Response('<html>')],
+    ['a long answer', () => json({ version: '0.4.2', more: 'x'.repeat(5000) })],
+    ['nothing', () => Promise.reject(new Error('offline'))],
+  ])('no version from %s', async (_, given) => {
+    answer = given;
+    expect(await gateway().serverVersion()).toBeNull();
+  });
 });

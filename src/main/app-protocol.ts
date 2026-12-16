@@ -20,8 +20,8 @@ const types: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-/** Answers requests of the window: its files from `directory`, and the Client API through the
- * gateway. Nothing outside `directory`, no other host, no other scheme. */
+/** Answers requests of the window: its files from `directory`, and the Client API and the version of
+ * the server through the gateway. Nothing outside `directory`, no other host, no other scheme. */
 export function serveApp(directory: string, gateway: Gateway) {
   const root = resolve(directory);
   return async (request: Request): Promise<Response> => {
@@ -35,6 +35,13 @@ export function serveApp(directory: string, gateway: Gateway) {
         return new Response(null, { status: 403 });
       }
       return gateway.handle(request);
+    }
+    if (url.pathname === '/version' && request.method === 'GET') {
+      // The client asks its own address for the version of the server.
+      const version = await gateway.serverVersion();
+      return version === null
+        ? new Response(null, { status: 502 })
+        : Response.json({ version }, { headers: { 'Cache-Control': 'no-store' } });
     }
     if (request.method !== 'GET') {
       return new Response(null, { status: 405 });

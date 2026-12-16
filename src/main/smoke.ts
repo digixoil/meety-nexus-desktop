@@ -149,6 +149,8 @@ const flow = ({
   const link = document.querySelector('a[target="_blank"]')?.href ?? '';
   const clean = report.includes('Signed in: yes') && !report.includes(${JSON.stringify(code)}) &&
     link !== '' && !report.includes(link);
+  // The version of the server: in the report, and below in the settings.
+  const serverVersion = report.match(/^Meety Nexus: (\\d\\S*)$/m)?.[1] ?? null;
   // Into the tray: the main process closes the window next.
   const tray = (await window.desktop.setPreferences({ closeToTray: true })).closeToTray;
   // The settings, with those of the program, in both themes.
@@ -156,6 +158,8 @@ const flow = ({
     .find((item) => item.textContent.trim() === 'Settings' || item.getAttribute('aria-label') === 'Settings')
     ?.click();
   await until('the settings of the program', () => document.getElementById('desktop'));
+  const versionShown = serverVersion !== null && await until('the version of the server',
+    () => document.body.textContent.includes(serverVersion), 5000).catch(() => false);
   for (const theme of ['light', 'dark']) {
     choose(field('Theme'), theme);
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -164,6 +168,7 @@ const flow = ({
   return {
     violations: violations() - before,
     clean,
+    versionShown: Boolean(versionShown),
     tray,
     invitation: Boolean(filled && offered),
     a11y,
@@ -208,6 +213,7 @@ export async function runSmoke(
       const steps = (await window.webContents.executeJavaScript(flow(fixture))) as {
         violations: number;
         clean: boolean;
+        versionShown: boolean;
         tray: boolean;
         invitation: boolean;
         a11y: string[];
@@ -230,6 +236,7 @@ export async function runSmoke(
       passed =
         steps.violations === 0 &&
         steps.clean &&
+        steps.versionShown &&
         steps.tray &&
         steps.invitation &&
         hidden &&

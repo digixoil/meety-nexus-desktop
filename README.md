@@ -44,6 +44,16 @@ x64 and arm64.
   To update, replace the file. On Ubuntu 24.04 and later, use the `.deb`: there the AppImage does
   not start, because Ubuntu blocks the sandbox of a program without an AppArmor profile.
 
+What is checked, by system (x64 and arm64 unless noted):
+
+| System       | Package        | Each push                 | Before a release, started by hand | Not checked            |
+| ------------ | -------------- | ------------------------- | --------------------------------- | ---------------------- |
+| Windows      | Setup (`.exe`) | Built, the program starts | x64: installed, upgraded, removed | arm64: upgrade         |
+| Ubuntu 24.04 | `.deb`         | Built, the program starts | Installed, upgraded, removed      | Other versions, Debian |
+| Other Linux  | AppImage       | Built, the program starts | Replaced by a newer one           | On each distribution   |
+
+There is no build for macOS.
+
 The program looks for new versions and shows them in Settings → Desktop; it does not install them.
 Known limits of each version are in the [changelog](CHANGELOG.md).
 

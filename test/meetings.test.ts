@@ -75,4 +75,14 @@ describe('meetings', () => {
     meetings.learned(link, lifetime.signal);
     expect(opened).toEqual([]);
   });
+
+  it('the link of an earlier call is forgotten with the next one', () => {
+    const { meetings } = setup();
+    const lifetime = new AbortController().signal;
+    const next = 'https://meet.example.com/r/next';
+    meetings.learned(link, lifetime);
+    meetings.learned(next, lifetime);
+    expect(meetings.request(link)).toBe(false);
+    expect(meetings.request(next)).toBe(true);
+  });
 });
