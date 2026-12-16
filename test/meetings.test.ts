@@ -76,6 +76,20 @@ describe('meetings', () => {
     expect(opened).toEqual([]);
   });
 
+  it('a new meeting opens only on request, and does not take the place of a call', () => {
+    const { meetings, opened } = setup();
+    const lifetime = new AbortController().signal;
+    const created = 'https://meet.example.com/r/new';
+    meetings.expect();
+    meetings.created(created, lifetime);
+    expect(opened).toEqual([]);
+    meetings.learned(link, lifetime);
+    expect(opened).toEqual([link]);
+    expect(meetings.request(created)).toBe(true);
+    expect(meetings.request(link)).toBe(true);
+    expect(opened).toEqual([link, created, link]);
+  });
+
   it('the link of an earlier call is forgotten with the next one', () => {
     const { meetings } = setup();
     const lifetime = new AbortController().signal;

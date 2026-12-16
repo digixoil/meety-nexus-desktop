@@ -4,6 +4,17 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- With Meety Nexus 0.5: pictures, who of your contacts is connected, new meetings, an e-mail address, and
+  codes to sign in by e-mail. Older servers work as before.
+
+### Changed
+
+- If the answer to a sign-in is lost, the same code works again (Meety Nexus 0.5).
+
 ## [0.1.4] - 2026-12-16
 
 ### Added

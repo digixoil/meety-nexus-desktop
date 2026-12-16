@@ -19,12 +19,18 @@ export function isMeetingLink(value: unknown): value is string {
   }
 }
 
+interface Known {
+  link: string;
+  lifetime: AbortSignal;
+}
+
 export class Meetings {
   readonly #open: (link: string) => void;
   readonly #now: () => number;
   readonly #waiting: number;
-  /** Only the latest: a user has one call at a time. */
-  #known: { link: string; lifetime: AbortSignal } | null = null;
+  /** Only the latest of each: a user has one call at a time, and sees one new meeting. */
+  #ofCall: Known | null = null;
+  #created: Known | null = null;
   #expectedUntil = 0;
 
   /** @param waiting Milliseconds after a call or an accept in which the meeting opens by itself. */
@@ -50,16 +56,27 @@ export class Meetings {
     if (!isMeetingLink(link) || lifetime.aborted) {
       return;
     }
-    this.#known = { link, lifetime };
+    this.#ofCall = { link, lifetime };
     if (this.#now() < this.#expectedUntil) {
       this.#expectedUntil = 0;
       this.#open(link);
     }
   }
 
+  /** The server has created a meeting without a call. It opens only on request, and a call that the
+   * person waits for still opens its own. */
+  created(link: unknown, lifetime: AbortSignal) {
+    if (isMeetingLink(link) && !lifetime.aborted) {
+      this.#created = { link, lifetime };
+    }
+  }
+
   /** The window asks to open an address. Returns whether it was a known meeting. */
   request(address: string): boolean {
-    if (this.#known?.link !== address || this.#known.lifetime.aborted) {
+    const known = [this.#ofCall, this.#created].some(
+      (one) => one?.link === address && !one.lifetime.aborted,
+    );
+    if (!known) {
       return false;
     }
     this.#open(address);

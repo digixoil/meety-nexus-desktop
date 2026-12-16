@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { Meetings } from './meetings.js';
 import type { Profile } from './profile.js';
 
@@ -11,18 +12,30 @@ const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 /** The routes of the Client API that the communication client uses. `test/client-routes.test.ts`
  * runs every request of the installed client through them. */
 const routes: Record<string, RegExp> = {
-  GET: new RegExp(`^/(?:me|devices|users|directory|settings|events|calls(?:/current|/${uuid})?)$`),
-  POST: new RegExp(
-    `^/(?:devices(?:/codes)?|calls(?:/seen|/${uuid}/(?:ringing|accept|decline|cancel|hang-up|join))?)$`,
+  GET: new RegExp(
+    `^/(?:me|devices|users(?:/${uuid}/picture/[\\w-]{1,64})?|directory|settings|events|presence|sign-in|account(?:/gravatar)?|calls(?:/current|/${uuid})?)$`,
   ),
-  PATCH: new RegExp(`^/(?:settings|devices/${uuid})$`),
-  PUT: new RegExp(`^/directory/${uuid}$`),
-  DELETE: new RegExp(`^/(?:devices/(?:current|${uuid})|directory/${uuid}|calls)$`),
+  POST: new RegExp(
+    `^/(?:devices(?:/codes)?|sign-in/email|account/email(?:/confirmation)?|meetings|calls(?:/seen|/${uuid}/(?:ringing|accept|decline|cancel|hang-up|join))?)$`,
+  ),
+  PATCH: new RegExp(`^/(?:settings|account|devices/${uuid})$`),
+  PUT: new RegExp(`^/(?:directory/${uuid}|account/picture)$`),
+  DELETE: new RegExp(
+    `^/(?:devices/(?:current|${uuid})|directory/${uuid}|account/(?:email|picture)|calls)$`,
+  ),
 };
+
+/** Also without a sign-in, and never with the token. */
+const open = /^\/sign-in(?:\/email)?$/;
+const userPicture = /^\/users\/.+\/picture\//;
+/** The only pictures that Nexus takes and gives. */
+const pictureTypes = ['image/jpeg', 'image/png'];
 
 export interface GatewayLimits {
   /** Bytes of a request body. */
   request: number;
+  /** Bytes of an own picture. */
+  picture: number;
   /** Bytes of an answer that is not a stream: settings can hold 200 values of 2,048 characters. */
   answer: number;
   /** Requests at the same time, streams not counted. */
@@ -30,14 +43,23 @@ export interface GatewayLimits {
   streams: number;
   /** Milliseconds until the server has to answer; a stream has to begin. */
   timeout: number;
+  /** The same for a new meeting: Nexus asks Meety first. */
+  meetingTimeout: number;
+  /** Pictures of people that are kept in memory, and how many are fetched at the same time. */
+  pictures: number;
+  pictureRequests: number;
 }
 
 export const defaultLimits: GatewayLimits = {
   request: 16 * 1024,
+  picture: 64 * 1024,
   answer: 4 * 1024 * 1024,
   requests: 16,
   streams: 2,
   timeout: 10_000,
+  meetingTimeout: 25_000,
+  pictures: 300,
+  pictureRequests: 6,
 };
 
 const problem = (status: number, type: string, headers: Record<string, string> = {}) =>
@@ -89,7 +111,11 @@ export class Gateway {
   readonly #profile: Profile;
   readonly #fetch: typeof fetch;
   readonly #limits: GatewayLimits;
-  readonly #meetings: Pick<Meetings, 'learned'> | null;
+  readonly #meetings: Pick<Meetings, 'learned' | 'created'> | null;
+  readonly #pictures: Pictures;
+  /** The token for the code that was tried last. If the answer is lost, the same code and the same
+   * token give the same device. Older servers choose a token themselves. */
+  #signingIn: { server: string; code: string; token: string } | null = null;
   #requests = 0;
   #streams = 0;
 
@@ -97,12 +123,13 @@ export class Gateway {
     profile: Profile,
     fetcher: typeof fetch,
     limits: GatewayLimits = defaultLimits,
-    meetings: Pick<Meetings, 'learned'> | null = null,
+    meetings: Pick<Meetings, 'learned' | 'created'> | null = null,
   ) {
     this.#profile = profile;
     this.#fetch = fetcher;
     this.#limits = limits;
     this.#meetings = meetings;
+    this.#pictures = new Pictures(limits.pictures, limits.pictureRequests);
   }
 
   /** Event streams that are open now. */
@@ -141,6 +168,9 @@ export class Gateway {
     if (!route?.test(path) || url.search.length > 1024) {
       return new Response(null, { status: 404 });
     }
+    if (request.method === 'GET' && userPicture.test(path)) {
+      return this.#picture(path);
+    }
     const stream = request.method === 'GET' && path === '/events';
     if (stream ? this.#streams >= this.#limits.streams : this.#requests >= this.#limits.requests) {
       return problem(429, 'too-many-requests', { 'Retry-After': '1' });
@@ -150,7 +180,8 @@ export class Gateway {
     if (server === null) {
       return problem(400, 'server-required');
     }
-    if (signIn ? token !== null : token === null) {
+    const anybody = open.test(path);
+    if (!anybody && (signIn ? token !== null : token === null)) {
       return signIn ? problem(409, 'already-signed-in') : problem(401, 'sign-in-required');
     }
 
@@ -161,19 +192,34 @@ export class Gateway {
       let body: Uint8Array<ArrayBuffer> | undefined;
       if (request.body) {
         try {
-          body = await readLimited(request.body, this.#limits.request);
+          const { picture, request: longest } = this.#limits;
+          body = await readLimited(request.body, path === '/account/picture' ? picture : longest);
         } catch {
           return problem(413, 'request-too-large');
         }
       }
+      if (signIn && body) {
+        body = this.#withToken(body, server);
+      }
+      const timeout = path === '/meetings' ? this.#limits.meetingTimeout : this.#limits.timeout;
       // Until the answer is read; for a stream, until it begins.
       const late = new AbortController();
-      const timer = setTimeout(() => late.abort(), this.#limits.timeout);
+      const timer = setTimeout(() => late.abort(), timeout);
       const headers: Record<string, string> = {
-        Accept: stream ? 'text/event-stream' : 'application/json, application/problem+json',
+        Accept: stream
+          ? 'text/event-stream'
+          : path === '/account/gravatar'
+            ? `${pictureTypes.join(', ')}, application/problem+json`
+            : 'application/json, application/problem+json',
       };
-      if (token !== null) headers.Authorization = `Bearer ${token}`;
-      if (body) headers['Content-Type'] = 'application/json';
+      if (token !== null && !anybody) headers.Authorization = `Bearer ${token}`;
+      const sentType = request.headers.get('content-type') ?? '';
+      if (body) {
+        headers['Content-Type'] =
+          path === '/account/picture' && pictureTypes.includes(sentType)
+            ? sentType
+            : 'application/json';
+      }
       let upstream: Response;
       try {
         upstream = await this.#fetch(`${server}/api/v1${path}${url.search}`, {
@@ -210,10 +256,10 @@ export class Gateway {
         );
       }
 
-      let text = '';
+      let content = new Uint8Array();
       if (upstream.status !== 204) {
         try {
-          text = new TextDecoder().decode(await readLimited(upstream.body, this.#limits.answer));
+          content = await readLimited(upstream.body, this.#limits.answer);
         } catch (error) {
           return problem(502, error instanceof TooLong ? 'answer-too-large' : 'unreachable');
         } finally {
@@ -224,7 +270,11 @@ export class Gateway {
       if (lifetime.aborted) {
         return problem(503, 'session-changed');
       }
+      if (path === '/account/gravatar' && upstream.ok && type && pictureTypes.includes(type)) {
+        return pictureAnswer({ type, content });
+      }
       const json = type === 'application/json' || type === 'application/problem+json';
+      const text = new TextDecoder().decode(content);
       return await this.#answer(upstream, json ? text : null, {
         signIn,
         path,
@@ -235,6 +285,52 @@ export class Gateway {
       if (stream && !streaming) this.#streams--;
       if (!stream) this.#requests--;
     }
+  }
+
+  /** The body of a sign-in with a token from here. What is none goes out as it is: the server says
+   * what is wrong with it. */
+  #withToken(body: Uint8Array<ArrayBuffer>, server: string): Uint8Array<ArrayBuffer> {
+    let asked: unknown;
+    try {
+      asked = JSON.parse(new TextDecoder().decode(body));
+    } catch {
+      return body;
+    }
+    if (!isRecord(asked) || typeof asked.code !== 'string') {
+      return body;
+    }
+    const { code } = asked;
+    if (this.#signingIn?.code !== code || this.#signingIn.server !== server) {
+      this.#signingIn = { server, code, token: randomBytes(32).toString('base64url') };
+    }
+    return new TextEncoder().encode(JSON.stringify({ ...asked, token: this.#signingIn.token }));
+  }
+
+  /** A list asks for all its pictures at once. They are fetched a few at a time, and kept as long as
+   * the sign-in: the content at an address never changes. */
+  async #picture(path: string): Promise<Response> {
+    const { server, token, lifetime } = this.#profile;
+    if (server === null || token === null) {
+      return new Response(null, { status: 404 });
+    }
+    const picture = await this.#pictures.get(path, lifetime, async () => {
+      const answer = await this.#fetch(`${server}/api/v1${path}`, {
+        headers: { Accept: pictureTypes.join(', '), Authorization: `Bearer ${token}` },
+        signal: AbortSignal.any([lifetime, AbortSignal.timeout(this.#limits.timeout)]),
+        redirect: 'error',
+        credentials: 'omit',
+        cache: 'no-store',
+      });
+      const type = answer.headers.get('content-type')?.toLowerCase() ?? '';
+      if (!answer.ok || !pictureTypes.includes(type)) {
+        await answer.body?.cancel().catch(() => undefined);
+        return null;
+      }
+      return { type, content: await readLimited(answer.body, this.#limits.picture) };
+    });
+    return picture && !lifetime.aborted
+      ? pictureAnswer(picture)
+      : new Response(null, { status: 404 });
   }
 
   /** The answer for the window, after what the main process learns from it. */
@@ -283,6 +379,7 @@ export class Gateway {
       }
       try {
         await this.#profile.signedIn(token);
+        this.#signingIn = null;
       } catch {
         return problem(502, 'sign-in-unknown');
       }
@@ -291,6 +388,9 @@ export class Gateway {
     if (upstream.status === 200 && path.endsWith('/join') && isRecord(answer)) {
       // The window shows the link; the main process opens it (meetings.ts).
       this.#meetings?.learned(answer.url, lifetime);
+    }
+    if (upstream.status === 201 && path === '/meetings' && isRecord(answer)) {
+      this.#meetings?.created(answer.url, lifetime);
     }
     headers['Content-Type'] = upstream.headers.get('content-type') ?? 'application/json';
     return new Response(text, { status: upstream.status, headers });
@@ -336,6 +436,69 @@ export class Gateway {
       },
       cancel: end,
     });
+  }
+}
+
+interface Picture {
+  type: string;
+  content: Uint8Array<ArrayBuffer>;
+}
+
+const pictureAnswer = ({ type, content }: Picture) =>
+  new Response(content, {
+    headers: {
+      'Content-Type': type,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+
+/** Pictures of one sign-in, the last ones that were asked for. */
+class Pictures {
+  readonly #most: number;
+  readonly #atOnce: number;
+  #lifetime: AbortSignal | null = null;
+  #kept = new Map<string, Promise<Picture | null>>();
+  #running = 0;
+  readonly #waiting: (() => void)[] = [];
+
+  constructor(most: number, atOnce: number) {
+    this.#most = most;
+    this.#atOnce = atOnce;
+  }
+
+  get(path: string, lifetime: AbortSignal, fetch: () => Promise<Picture | null>) {
+    if (this.#lifetime !== lifetime) {
+      this.#lifetime = lifetime;
+      this.#kept = new Map();
+    }
+    const kept = this.#kept;
+    const picture = kept.get(path) ?? this.#inTurn(lifetime, fetch).catch(() => null);
+    kept.delete(path); // The latest at the end.
+    kept.set(path, picture);
+    const [oldest] = kept.keys();
+    if (kept.size > this.#most && oldest !== undefined) {
+      kept.delete(oldest);
+    }
+    void picture.then((known) => {
+      if (!known && kept.get(path) === picture) kept.delete(path); // Another attempt may succeed.
+    });
+    return picture;
+  }
+
+  async #inTurn(lifetime: AbortSignal, fetch: () => Promise<Picture | null>) {
+    if (this.#running >= this.#atOnce) {
+      await new Promise<void>((resolve) => this.#waiting.push(resolve));
+    } else {
+      this.#running++;
+    }
+    try {
+      return lifetime.aborted ? null : await fetch();
+    } finally {
+      const next = this.#waiting.shift();
+      if (next) next();
+      else this.#running--;
+    }
   }
 }
 

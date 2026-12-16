@@ -74,6 +74,91 @@ describe('the gateway', () => {
     expect(header(only(), 'Authorization')).toBeUndefined();
   });
 
+  it('tries a code again with the same token, so a lost answer costs no code', async () => {
+    const signIn = (code: string) =>
+      gate.handle(
+        new Request(`${app}/devices`, {
+          method: 'POST',
+          body: JSON.stringify({ code, deviceName: 'Desk' }),
+        }),
+      );
+    const tokenOf = (one: Sent | undefined) =>
+      (JSON.parse(new TextDecoder().decode(one?.init.body as Uint8Array)) as { token: string })
+        .token;
+    const gate = gateway();
+    answer = () => Promise.reject(new Error('lost'));
+    expect((await signIn('ABCD-EFGH')).status).toBe(502);
+    await signIn('ABCD-EFGH');
+    await signIn('OTHE-RONE');
+    expect(tokenOf(sent[0])).toMatch(/^[\w-]{43}$/);
+    expect(tokenOf(sent[1])).toBe(tokenOf(sent[0]));
+    expect(tokenOf(sent[2])).not.toBe(tokenOf(sent[0]));
+    answer = (one) => json({ token: tokenOf(one), device: { id } }, 201);
+    expect((await signIn('OTHE-RONE')).status).toBe(201);
+    expect(profile.token).toBe(tokenOf(sent[3]));
+  });
+
+  it('asks for a code by e-mail without a sign-in, and never with the token', async () => {
+    const ask = () =>
+      gateway().handle(
+        new Request(`${app}/sign-in/email`, { method: 'POST', body: '{"address":"a@b.c"}' }),
+      );
+    expect((await ask()).status).toBe(200);
+    await profile.signedIn(token);
+    expect((await ask()).status).toBe(200);
+    expect(sent.map((one) => header(one, 'Authorization'))).toEqual([undefined, undefined]);
+  });
+
+  it('fetches pictures a few at a time, once each, until the sign-in ends', async () => {
+    await profile.signedIn(token);
+    let running = 0;
+    let most = 0;
+    answer = async () => {
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running--;
+      return new Response(new Uint8Array([1, 2, 3]), { headers: { 'Content-Type': 'image/png' } });
+    };
+    const gate = gateway({ pictureRequests: 2, requests: 1 });
+    const picture = (version: number) =>
+      gate.handle(new Request(`${app}/users/${id}/picture/v${version}`));
+    const answers = await Promise.all([1, 2, 3, 4, 1].map(picture));
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200]);
+    expect(answers[0]?.headers.get('content-type')).toBe('image/png');
+    expect((await answers[4]?.arrayBuffer())?.byteLength).toBe(3);
+    expect(most).toBe(2);
+    expect(sent).toHaveLength(4);
+    await profile.forgetToken();
+    expect((await picture(1)).status).toBe(404);
+  });
+
+  it('keeps no picture that did not come, and passes on nothing else as one', async () => {
+    await profile.signedIn(token);
+    const gate = gateway();
+    const picture = () => gate.handle(new Request(`${app}/users/${id}/picture/v1`));
+    answer = () => new Response('<svg/>', { headers: { 'Content-Type': 'image/svg+xml' } });
+    expect((await picture()).status).toBe(404);
+    answer = () => Promise.reject(new Error('offline'));
+    expect((await picture()).status).toBe(404);
+    answer = () => new Response('x', { headers: { 'Content-Type': 'image/jpeg' } });
+    expect((await picture()).status).toBe(200);
+  });
+
+  it('sends the own picture as it is, up to its own limit', async () => {
+    await profile.signedIn(token);
+    const put = (size: number) =>
+      gateway({ request: 8, picture: 100 }).handle(
+        new Request(`${app}/account/picture`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'image/jpeg' },
+          body: new Uint8Array(size),
+        }),
+      );
+    expect((await put(100)).status).toBe(200);
+    expect(header(only(), 'Content-Type')).toBe('image/jpeg');
+    expect((await put(101)).status).toBe(413);
+  });
+
   it('adds the token, never follows a redirect, sends no cookies', async () => {
     await profile.signedIn(token);
     const response = await gateway().handle(new Request(`${app}/calls/${id}`));
@@ -213,6 +298,7 @@ describe('the gateway', () => {
     const learned: unknown[] = [];
     const joining = new Gateway(profile, fetcher, defaultLimits, {
       learned: (link, lifetime) => learned.push([link, lifetime.aborted]),
+      created: (link) => learned.push(['created', link]),
     });
     answer = () => json({ url: 'https://meet.example.com/r/abc' });
     const response = await joining.handle(
@@ -223,6 +309,9 @@ describe('the gateway', () => {
     answer = () => json({ type: 'urn:meety-nexus:call-not-ready' }, 409);
     await joining.handle(new Request(`${app}/calls/${id}/join`, { method: 'POST' }));
     expect(learned).toHaveLength(1);
+    answer = () => json({ url: 'https://meet.example.com/r/new' }, 201);
+    await joining.handle(new Request(`${app}/meetings`, { method: 'POST' }));
+    expect(learned[1]).toEqual(['created', 'https://meet.example.com/r/new']);
   });
 
   it('relays a stream until the sign-in ends, and counts streams', async () => {

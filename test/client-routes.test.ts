@@ -22,6 +22,18 @@ const actions: Record<CallAction, true> = {
 
 /** How to call each method of the client. A method that is missing here fails the first test. */
 const requests: Record<keyof Api, (api: Api) => Promise<unknown>> = {
+  signInByEmail: (api) => api.signInByEmail(),
+  requestSignInCode: (api) => api.requestSignInCode('a@example.com'),
+  account: (api) => api.account(),
+  showPresence: (api) => api.showPresence(false),
+  requestEmail: (api) => api.requestEmail('a@example.com'),
+  confirmEmail: (api) => api.confirmEmail('ABCD-EFGH'),
+  removeEmail: (api) => api.removeEmail(),
+  setPicture: (api) => api.setPicture(new Blob(['x'], { type: 'image/jpeg' })),
+  removePicture: (api) => api.removePicture(),
+  gravatar: (api) => api.gravatar(),
+  presence: (api) => api.presence(),
+  createMeeting: (api) => api.createMeeting(),
   signIn: (api) => api.signIn('ABCD-EFGH', 'Desktop'),
   version: (api) => api.version(),
   me: (api) => api.me(),
