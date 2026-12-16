@@ -21,7 +21,7 @@ const routes: Record<string, RegExp> = {
   PATCH: new RegExp(`^/(?:settings|account|devices/${uuid})$`),
   PUT: new RegExp(`^/(?:directory/${uuid}|account/picture)$`),
   DELETE: new RegExp(
-    `^/(?:devices/(?:current|${uuid})|directory/${uuid}|account/(?:email|picture)|calls)$`,
+    `^/(?:devices/(?:current|${uuid})|directory/${uuid}|account/(?:email(?:/confirmation)?|picture)|calls)$`,
   ),
 };
 

@@ -28,6 +28,7 @@ const requests: Record<keyof Api, (api: Api) => Promise<unknown>> = {
   showPresence: (api) => api.showPresence(false),
   requestEmail: (api) => api.requestEmail('a@example.com'),
   confirmEmail: (api) => api.confirmEmail('ABCD-EFGH'),
+  withdrawEmail: (api) => api.withdrawEmail(),
   removeEmail: (api) => api.removeEmail(),
   setPicture: (api) => api.setPicture(new Blob(['x'], { type: 'image/jpeg' })),
   removePicture: (api) => api.removePicture(),
