@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The window steps aside when a meeting opens in the browser, so that the meeting is in front: it is
+  minimized, or goes to the tray with "Keep running when closed".
+
 ## [0.1.3] - 2026-12-16
 
 ### Added

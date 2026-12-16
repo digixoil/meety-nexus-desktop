@@ -214,7 +214,18 @@ async function start() {
   );
   updates.enable(preferences.current.checkUpdates);
   app.on('before-quit', () => updates.stop());
-  const meetings = new Meetings((link) => void openExternal(link));
+  const meetings = new Meetings((link) => {
+    if (smoke) {
+      opened.push(link);
+      return;
+    }
+    shell.openExternal(link).then(
+      () => {
+        if (window && !window.isDestroyed()) presence.stepAside(window);
+      },
+      () => console.warn('The meeting did not open in the browser.'),
+    );
+  });
   const gateway = new Gateway(
     profile,
     (input, init) => net.fetch(String(input), init),

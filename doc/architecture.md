@@ -80,6 +80,8 @@ Meetings open in the browser of the system, never in the program's window.
   restart during a call, it opens only when the person chooses "Open meeting".
 - The window can ask to open an address, but only the remembered meeting link opens: HTTPS, or HTTP on
   the own machine for development, without a user name or password.
+- Once the browser has taken the link, the window steps aside (minimized, or hidden with the tray):
+  the system does not let the browser come to the front while the window has the focus.
 - Links are secrets: they are never written to the profile or the log.
 
 ## Sign-in

@@ -29,6 +29,13 @@ export class Presence {
     });
   }
 
+  /** Makes room for a meeting that has just opened in the browser: the system does not let the
+   * browser come to the front by itself while this window has the focus. */
+  stepAside(window: Pick<BrowserWindow, 'hide' | 'minimize'>) {
+    if (this.inTray) window.hide();
+    else window.minimize();
+  }
+
   /** The program is quitting: windows may close. */
   quitting() {
     this.#quitting = true;
