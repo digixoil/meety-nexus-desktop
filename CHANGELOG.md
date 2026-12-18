@@ -6,6 +6,17 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-18
+
+### Added
+
+- With Meety Nexus 0.4.5: plan a meeting for later, and have its link mailed to you, or to others if the server
+  allows that. Older servers offer meetings for now only.
+
+### Changed
+
+- The client of Meety Nexus 0.4.5, with the corrections of its history.
+
 ## [0.1.5] - 2026-12-16
 
 ### Added

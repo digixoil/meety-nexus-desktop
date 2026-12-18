@@ -22,7 +22,7 @@ settings as its web client, plus what a desktop program can do. The meetings the
 </p>
 
 - **Everything of the web client**: contacts with pictures, who of them is connected, calls, history,
-  and **new meetings** with a link for guests. What your server offers depends on its version and settings.
+  and **new meetings** with a link for guests, now or planned for later. What your server offers depends on its version and settings.
 - **Sign in with a code** from your Nexus server, or by e-mail if it allows that; the sign-in stays in
   the system's store for secrets, never in the window.
 - **Calls ring here** even when the window is closed to the tray, with a system notification.
@@ -33,8 +33,8 @@ settings as its web client, plus what a desktop program can do. The meetings the
 - **Start at login**, close to the tray, diagnostics to copy (without codes or links), and a notice
   when a new version is out. All optional, all off at first except the notice.
 
-Windows and Linux. Tried with Meety Nexus 0.4.4 and Meety 0.4.3. Servers before 0.4.4 work too, without
-pictures, "Connected", new meetings and e-mail.
+Windows and Linux. Tried with Meety Nexus 0.4.5 and Meety 0.4.3. Servers before 0.4.4 work too, without
+pictures, "Connected", new meetings and e-mail; planning needs 0.4.5.
 
 ## Install
 
