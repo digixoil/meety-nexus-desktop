@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A new version is looked for 5 to 15 seconds after the start, not 20 to 60, and stays as a bar at the top of
+  the window with "Get it" and "Later" after the notification has gone.
+- Built with the client 0.4.6, which knows the call state `notified` of Nexus 0.4.6: a call to a phone that only
+  shows the notification is followed as "Notified…". Earlier versions lose track of such a call.
+
 ### Fixed
 
 - An error answer from the server to the event stream that stalled held a place for streams without a deadline. Two

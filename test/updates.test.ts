@@ -126,9 +126,9 @@ describe('Updates', () => {
     updates.enable(true);
     expect(updates.state.status).toBe('idle');
 
-    await pass(19_000);
+    await pass(4_000);
     expect(asked).toHaveLength(0);
-    await pass(30_000);
+    await pass(12_000); // Within 15 s of the start.
     expect(asked).toHaveLength(1);
     expect(updates.state).toMatchObject({ status: 'available', version: '0.2.0' });
     expect(announced).toEqual(['0.2.0']);

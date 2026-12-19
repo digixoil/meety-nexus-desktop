@@ -56,8 +56,9 @@ export interface UpdateDependencies {
 
 const minute = 60_000;
 const hour = 60 * minute;
-/** After the start, so that it does not hold up the start. */
-const firstDelay = (random: number) => 20_000 + random * 40_000;
+/** Soon after the start, so that the person learns of a new version while they are there, but without
+ * holding up the start. */
+const firstDelay = (random: number) => 5_000 + random * 10_000;
 /** Between checks: 8 hours, give or take one. */
 const interval = (random: number) => 7 * hour + random * 2 * hour;
 /** After a failure: 30 minutes, doubled each time, at most the interval. */

@@ -5,6 +5,7 @@ import { App } from '@meety-labs/nexus-client/views';
 import { readServerAddress } from '../shared/addresses';
 import type { DesktopBridge, DesktopState } from '../shared/bridge';
 import { DesktopSettings } from './DesktopSettings';
+import { UpdateBar } from './UpdateBar';
 import { Invitations } from './invitations';
 import { desktopPlatform } from './platform';
 
@@ -111,6 +112,7 @@ function Connected({
 
   return (
     <>
+      <UpdateBar bridge={bridge} initial={state.updates} />
       {notice && (
         <aside className="desktop-bar" role="status">
           <span>{notice}</span>

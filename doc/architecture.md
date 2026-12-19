@@ -134,11 +134,14 @@ It shows a page from a server, so it shares nothing with the program (`meeting-w
 
 ## New versions
 
-`src/main/updates.ts`, in the main process only. An installed build looks for a newer version 20 to 60
+`src/main/updates.ts`, in the main process only. An installed build looks for a newer version 5 to 15
 seconds after the start, then about every 8 hours, and after sleep when a check fell due; after a
 failure again in 30 minutes, doubling up to 8 hours. One check at a time. "Check for updates" in
 Settings → Desktop turns it off; "Check now" asks at once.
 
+- A newer version shows once as a system notification and then as a bar above the client, with "Get it"
+  (the release page) and "Later" (hidden until the next start or a still newer version); also in
+  Settings → Desktop.
 - It asks only `api.github.com/repos/russlank/meety-nexus-desktop/releases/latest`, in a session of its
   own without cookies or cache, with no redirects, at most 256 KiB, nothing of the Nexus sign-in. A
   development build does not ask.

@@ -63,7 +63,8 @@ What is checked, by system (x64 and arm64 unless noted):
 
 There is no build for macOS.
 
-The program looks for new versions and shows them in Settings → Desktop; it does not install them.
+The program looks for new versions soon after it starts. A new one shows as a notification and as a bar at
+the top of the window, and in Settings → Desktop; it does not install them.
 Known limits of each version are in the [changelog](CHANGELOG.md).
 
 On Linux the sign-in is kept only with a store for secrets (GNOME Keyring, KWallet); without one
