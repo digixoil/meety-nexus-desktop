@@ -14,7 +14,7 @@ Needed before a Meety Nexus server switches on notifications for closed browsers
 
 - The client of Meety Nexus 0.4.6. It knows the call state `notified`: a call to a phone that only shows the
   notification is followed as "Notified…"; 0.1.6 and earlier lose track of such a call. A state that a later server
-  adds no longer stops the client.
+  adds no longer stops the client. The plan form offers the next full hour instead of 09:00 today.
 - A new version is looked for 5 to 15 seconds after the start, not 20 to 60, and stays as a bar at the top of
   the window with "Get it" and "Later" after the notification has gone.
 
