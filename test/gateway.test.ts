@@ -344,6 +344,39 @@ describe('the gateway', () => {
     expect((await limited.handle(new Request(`${app}/events`))).status).toBe(200);
   });
 
+  it('an error answer on the stream route that stalls is cut off at the deadline', async () => {
+    await profile.signedIn(token);
+    // As fetch does: the abort of the request also ends the reading of its body.
+    answer = ({ init }) =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start: (controller) =>
+            init.signal?.addEventListener('abort', () =>
+              controller.error(new DOMException('late', 'AbortError')),
+            ),
+        }),
+        { status: 503, headers: { 'Content-Type': 'application/problem+json' } },
+      );
+    const limited = gateway({ streams: 2, timeout: 20 });
+    const answers = await Promise.all(
+      [1, 2].map(() => limited.handle(new Request(`${app}/events`))),
+    );
+    expect(answers.map(({ status }) => status)).toEqual([502, 502]);
+    expect(limited.openStreams).toBe(0);
+
+    // Still signed in, and a stream that is accepted outlives the deadline.
+    answer = () =>
+      new Response(new ReadableStream<Uint8Array>(), {
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    const response = await limited.handle(new Request(`${app}/events`));
+    expect(response.status).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(limited.openStreams).toBe(1);
+    await response.body?.cancel();
+    expect(limited.openStreams).toBe(0);
+  });
+
   it('an ended stream leaves no listener on the sign-in', async () => {
     await profile.signedIn(token);
     const added = vi.spyOn(profile.lifetime, 'addEventListener');

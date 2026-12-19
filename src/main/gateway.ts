@@ -236,9 +236,6 @@ export class Gateway {
         clearTimeout(timer);
         return problem(502, lifetime.aborted ? 'session-changed' : 'unreachable');
       }
-      if (stream) {
-        clearTimeout(timer);
-      }
       if (lifetime.aborted) {
         clearTimeout(timer);
         await upstream.body?.cancel().catch(() => undefined);
@@ -247,6 +244,8 @@ export class Gateway {
 
       const type = upstream.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
       if (stream && upstream.ok && type === 'text/event-stream' && upstream.body) {
+        // Only an accepted stream may last; an error answer on this route is read under the deadline too.
+        clearTimeout(timer);
         streaming = true;
         return new Response(
           this.#relay(upstream.body, () => this.#streams--),

@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- An error answer from the server to the event stream that stalled held a place for streams without a deadline. Two
+  such answers left no place for a working stream. The deadline now holds until a stream is accepted.
+
 ## [0.1.6] - 2026-12-18
 
 ### Added
