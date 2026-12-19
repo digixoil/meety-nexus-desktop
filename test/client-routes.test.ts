@@ -37,6 +37,7 @@ const requests: Record<keyof Api, (api: Api) => Promise<unknown>> = {
   createMeeting: (api) => api.createMeeting(),
   signIn: (api) => api.signIn('ABCD-EFGH', 'Desktop'),
   version: (api) => api.version(),
+  build: (api) => api.build(),
   me: (api) => api.me(),
   devices: (api) => api.devices(),
   renameDevice: (api) => api.renameDevice(id, 'Desk'),

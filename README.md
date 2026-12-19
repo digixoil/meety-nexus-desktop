@@ -33,8 +33,9 @@ settings as its web client, plus what a desktop program can do. The meetings the
 - **Start at login**, close to the tray, diagnostics to copy (without codes or links), and a notice
   when a new version is out. All optional, all off at first except the notice.
 
-Windows and Linux. Tried with Meety Nexus 0.4.5 and Meety 0.4.3. Servers before 0.4.4 work too, without
-pictures, "Connected", new meetings and e-mail; planning needs 0.4.5.
+Windows and Linux. Tried with Meety Nexus 0.4.6 and Meety 0.4.3. Servers before 0.4.4 work too, without
+pictures, "Connected", new meetings and e-mail; planning needs 0.4.5. A server with notifications for closed
+browsers (0.4.6) needs this version or a later one.
 
 ## Install
 

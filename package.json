@@ -1,7 +1,7 @@
 {
   "name": "meety-nexus-desktop",
   "productName": "Meety Nexus Desktop",
-  "version": "0.1.7-dev",
+  "version": "0.1.7",
   "private": true,
   "description": "Desktop client for Meety Nexus",
   "author": "Meety Nexus Desktop contributors",
@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.0",
-    "@meety-labs/nexus-client": "https://github.com/russlank/meety-nexus/releases/download/v0.4.5/meety-labs-nexus-client-0.4.5.tgz",
+    "@meety-labs/nexus-client": "https://github.com/russlank/meety-nexus/releases/download/v0.4.6/meety-labs-nexus-client-0.4.6.tgz",
     "@meety-labs/ui": "https://github.com/russlank/meety-nexus-ui/releases/download/v0.2.0/meety-labs-ui-0.2.0.tgz",
     "react": "19.3.1",
     "react-dom": "19.3.1"

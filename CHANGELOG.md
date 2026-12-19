@@ -6,12 +6,17 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-19
+
+Needed before a Meety Nexus server switches on notifications for closed browsers (0.4.6).
+
 ### Changed
 
+- The client of Meety Nexus 0.4.6. It knows the call state `notified`: a call to a phone that only shows the
+  notification is followed as "Notified…"; 0.1.6 and earlier lose track of such a call. A state that a later server
+  adds no longer stops the client.
 - A new version is looked for 5 to 15 seconds after the start, not 20 to 60, and stays as a bar at the top of
   the window with "Get it" and "Later" after the notification has gone.
-- Built with the client 0.4.6, which knows the call state `notified` of Nexus 0.4.6: a call to a phone that only
-  shows the notification is followed as "Notified…". Earlier versions lose track of such a call.
 
 ### Fixed
 
