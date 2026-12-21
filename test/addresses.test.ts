@@ -39,6 +39,14 @@ describe('the address of a server', () => {
     });
   });
 
+  it('an invitation to create an account carries its code too', () => {
+    expect(readServerAddress('https://nexus.example.com/#invite=ABCD-EFGH-1234')).toEqual({
+      origin: 'https://nexus.example.com',
+      code: 'ABCD-EFGH-1234',
+    });
+    expect(readServerAddress('https://nexus.example.com/#invite=a b')).toBeNull();
+  });
+
   it('a saved origin is checked again', () => {
     expect(isServerOrigin('https://nexus.example.com')).toBe(true);
     expect(isServerOrigin('https://nexus.example.com/')).toBe(false);

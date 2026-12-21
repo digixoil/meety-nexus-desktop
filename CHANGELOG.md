@@ -12,6 +12,7 @@ All notable changes are listed here. The format follows
 
 - The client of Meety Nexus 0.4.7: with an invitation of a server that has them, a person creates their own account
   here and is signed in. The token of that sign-in is made and kept here, as with a code.
+- An invitation link (`#invite=`) can be pasted where the address of the server goes, like a link with a code.
 
 ## [0.1.7] - 2026-12-19
 

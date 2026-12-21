@@ -14,8 +14,9 @@ export interface ServerAddress {
   code: string | null;
 }
 
-/** Reads what a person types or pastes: an address of Nexus, or an invitation link
- * (`https://nexus.example.com/#code=XXXX-XXXX-XXXX`). Returns `null` for anything else. */
+/** Reads what a person types or pastes: an address of Nexus, or a link with a code
+ * (`https://nexus.example.com/#code=XXXX-XXXX-XXXX`), also an invitation to create an account
+ * (`#invite=`): the window finds out which it is. Returns `null` for anything else. */
 export function readServerAddress(text: string): ServerAddress | null {
   const trimmed = text.trim();
   if (trimmed.length === 0 || trimmed.length > longestAddress) {
@@ -38,7 +39,7 @@ export function readServerAddress(text: string): ServerAddress | null {
   }
   let code: string | null = null;
   if (url.hash) {
-    const match = /^#code=(.*)$/.exec(url.hash);
+    const match = /^#(?:code|invite)=(.*)$/.exec(url.hash);
     if (!match?.[1] || !codePattern.test(match[1])) {
       return null;
     }
