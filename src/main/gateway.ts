@@ -16,7 +16,7 @@ const routes: Record<string, RegExp> = {
     `^/(?:me|devices|users(?:/${uuid}/picture/[\\w-]{1,64})?|directory|settings|events|presence|sign-in|account(?:/gravatar)?|calls(?:/current|/${uuid})?)$`,
   ),
   POST: new RegExp(
-    `^/(?:devices(?:/codes)?|sign-in/email|account/email(?:/confirmation)?|meetings|calls(?:/seen|/${uuid}/(?:ringing|accept|decline|cancel|hang-up|join))?)$`,
+    `^/(?:devices(?:/codes)?|accounts|invitations/check|sign-in/email|account/email(?:/confirmation)?|meetings|calls(?:/seen|/${uuid}/(?:ringing|accept|decline|cancel|hang-up|join))?)$`,
   ),
   PATCH: new RegExp(`^/(?:settings|account|devices/${uuid})$`),
   PUT: new RegExp(`^/(?:directory/${uuid}|account/picture)$`),
@@ -26,7 +26,10 @@ const routes: Record<string, RegExp> = {
 };
 
 /** Also without a sign-in, and never with the token. */
-const open = /^\/sign-in(?:\/email)?$/;
+const open = /^\/(?:sign-in(?:\/email)?|invitations\/check)$/;
+/** Requests that sign in, with a code and a token from here: with a code of a user, or with an
+ * invitation that creates the account. */
+const signIns = /^\/(?:devices|accounts)$/;
 const userPicture = /^\/users\/.+\/picture\//;
 /** The only pictures that Nexus takes and gives. */
 const pictureTypes = ['image/jpeg', 'image/png'];
@@ -175,7 +178,7 @@ export class Gateway {
     if (stream ? this.#streams >= this.#limits.streams : this.#requests >= this.#limits.requests) {
       return problem(429, 'too-many-requests', { 'Retry-After': '1' });
     }
-    const signIn = request.method === 'POST' && path === '/devices';
+    const signIn = request.method === 'POST' && signIns.test(path);
     const { server, token, lifetime } = this.#profile;
     if (server === null) {
       return problem(400, 'server-required');

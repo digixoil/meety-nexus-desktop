@@ -36,6 +36,8 @@ const requests: Record<keyof Api, (api: Api) => Promise<unknown>> = {
   presence: (api) => api.presence(),
   createMeeting: (api) => api.createMeeting(),
   signIn: (api) => api.signIn('ABCD-EFGH', 'Desktop'),
+  checkInvitation: (api) => api.checkInvitation('abc_DEF-123'),
+  register: (api) => api.register('abc_DEF-123', 'ada', 'Ada', 'Desktop'),
   version: (api) => api.version(),
   build: (api) => api.build(),
   me: (api) => api.me(),
@@ -85,7 +87,8 @@ describe('the routes of the installed client', () => {
   it.each(Object.keys(requests) as (keyof Api)[])('%s reaches the server', async (method) => {
     const profile = new Profile(join(folder, 'profile.json'), vault);
     await profile.selectServer(server);
-    if (method !== 'signIn') {
+    // Both sign in: a profile that is signed in already may not.
+    if (method !== 'signIn' && method !== 'register') {
       await profile.signedIn('t'.repeat(40));
     }
     let reached = 0;

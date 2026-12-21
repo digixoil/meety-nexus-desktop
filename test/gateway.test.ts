@@ -74,6 +74,40 @@ describe('the gateway', () => {
     expect(header(only(), 'Authorization')).toBeUndefined();
   });
 
+  it('creates an account with an invitation like a sign-in: the token from here stays here', async () => {
+    const gate = gateway();
+    answer = () => json({ expiresAt: '2026-12-24T10:00:00Z', email: null });
+    const check = await gate.handle(
+      new Request(`${app}/invitations/check`, { method: 'POST', body: '{"code":"abc_DEF-123"}' }),
+    );
+    expect(check.status).toBe(200);
+    answer = (one) => {
+      const asked = JSON.parse(new TextDecoder().decode(one.init.body as Uint8Array)) as {
+        token: string;
+      };
+      return json({ token: asked.token, device: { id } }, 201);
+    };
+    const created = await gate.handle(
+      new Request(`${app}/accounts`, {
+        method: 'POST',
+        body: '{"code":"abc_DEF-123","loginName":"ada","displayName":"Ada","deviceName":"Desk"}',
+      }),
+    );
+    expect(created.status).toBe(201);
+    expect(await created.json()).toEqual({ device: { id } });
+    expect(profile.token).toMatch(/^[\w-]{43}$/);
+    expect(sent.map((one) => one.url)).toEqual([
+      `${server}/api/v1/invitations/check`,
+      `${server}/api/v1/accounts`,
+    ]);
+    expect(sent.map((one) => header(one, 'Authorization'))).toEqual([undefined, undefined]);
+    // Signed in now: a second account from this profile is refused here.
+    const again = await gate.handle(
+      new Request(`${app}/accounts`, { method: 'POST', body: '{"code":"abc_DEF-123"}' }),
+    );
+    expect(again.status).toBe(409);
+  });
+
   it('tries a code again with the same token, so a lost answer costs no code', async () => {
     const signIn = (code: string) =>
       gate.handle(
