@@ -89,6 +89,8 @@ describe('the name of a saved file', () => {
     ['../../.bashrc', 'bashrc'],
     ['..\\..\\start.bat', 'start.bat'],
     ['a:b*c?.txt', 'a_b_c_.txt'],
+    ['C:report.txt', 'C_report.txt'],
+    ['C:\\Users\\ada\\plan.png', 'plan.png'],
     ['line\nbreak.txt', 'line_break.txt'],
     ['CON.txt', '_CON.txt'],
     ['nul', '_nul'],

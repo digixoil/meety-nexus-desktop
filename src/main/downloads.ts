@@ -1,4 +1,4 @@
-import { basename, extname, join } from 'node:path';
+import { extname, join } from 'node:path';
 import type { DownloadItem, Event } from 'electron';
 import { fileAddress } from './attachments.js';
 
@@ -24,7 +24,10 @@ const longest = 150;
 
 /** The name that the sender gave, as a name of a file on every system. */
 export function safeName(name: string): string {
-  let clean = [...basename(name.replaceAll('\\', '/'))]
+  // The last part after a slash of either kind, the same on every system: `basename` of Windows
+  // would also take `a:` for a drive.
+  const last = name.split(/[/\\]/).pop() ?? '';
+  let clean = [...last]
     .map((letter) => (unsafe(letter) ? '_' : letter))
     .join('')
     .replace(/^[\s.]+|[\s.]+$/g, '');
