@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-22
+
+Messages need a Meety Nexus server with messages (0.4.8).
+
 ### Added
 
 - The client of Meety Nexus 0.4.8, with messages: direct conversations and groups, threads, reactions, files and
