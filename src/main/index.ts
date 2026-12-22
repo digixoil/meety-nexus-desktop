@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   app,
   BrowserWindow,
   ipcMain,
-  net,
   Notification,
   powerMonitor,
   protocol,
@@ -25,6 +24,8 @@ import {
   type SelectServerResult,
 } from '../shared/bridge.js';
 import { serveApp } from './app-protocol.js';
+import { Downloads } from './downloads.js';
+import { FileWindows } from './file-window.js';
 import { defaultLimits, Gateway, readLimited } from './gateway.js';
 import {
   atLoginArgument,
@@ -41,6 +42,7 @@ import { Profile, type Vault } from './profile.js';
 import { ScreenPicker } from './screen-picker.js';
 import { runSmoke, smokeProfile, smokeServer, smokeUpdates } from './smoke.js';
 import { releasePage, releasesFeed, Updates } from './updates.js';
+import { upstreamFetch } from './upstream.js';
 import { createMainWindow, protectSession } from './window.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -243,25 +245,43 @@ async function start() {
     }
   };
   const meetings = new Meetings(openMeeting);
-  // Signed out: nothing of the meetings stays.
+  const fileWindows = new FileWindows(icon);
+  // Signed out: nothing of the meetings stays. Files shown were of the sign-in that ended.
   const followSignIn = () =>
     profile.lifetime.addEventListener(
       'abort',
       () => {
+        fileWindows.closeAll();
         if (profile.token === null) void ownWindow.forget();
         setImmediate(followSignIn); // the next lifetime begins after this event
       },
       { once: true },
     );
   followSignIn();
-  const gateway = new Gateway(
-    profile,
-    (input, init) => net.fetch(String(input), init),
-    defaultLimits,
-    meetings,
-  );
+  const gateway = new Gateway(profile, upstreamFetch, defaultLimits, meetings);
   const own = session.defaultSession;
-  protectSession(own);
+  // In the smoke, files go to the profile folder and nothing is announced.
+  const saved: string[] = [];
+  const smokeDownloads = smoke ? join(smoke, 'downloads') : null;
+  if (smokeDownloads) mkdirSync(smokeDownloads, { recursive: true });
+  const tell = (title: string, body: string, click?: () => void) => {
+    if (!Notification.isSupported()) return;
+    const note = new Notification({ title, body });
+    if (click) note.on('click', click);
+    note.show();
+  };
+  const downloads = new Downloads({
+    folder: () => smokeDownloads ?? app.getPath('downloads'),
+    exists: existsSync,
+    saved: (path) => {
+      if (smoke) saved.push(path);
+      else tell('Downloaded', basename(path), () => shell.showItemInFolder(path));
+    },
+    failed: (name) => {
+      if (!smoke) tell('Download failed', name);
+    },
+  });
+  protectSession(own, downloads.take);
   own.protocol.handle(appScheme, serveApp(join(build, 'renderer'), gateway));
 
   /** Only the page of the own window may ask. */
@@ -370,7 +390,9 @@ async function start() {
     // Started at login with the tray: it waits there.
     hidden: process.argv.includes(atLoginArgument) && presence.inTray,
     openLink: (address) => {
-      if (!meetings.request(address)) console.warn('Refused to open an address of the window.');
+      if (!fileWindows.open(address) && !meetings.request(address)) {
+        console.warn('Refused to open an address of the window.');
+      }
     },
   });
   presence.attach(window);
@@ -388,6 +410,8 @@ async function start() {
           ...fixture,
           opened: () => opened,
           streams: () => gateway.openStreams,
+          downloaded: () => saved,
+          fileWindows: () => fileWindows.count,
           announced: () => announced,
         },
         { show: showWindow, openMeeting, meetingWindow: ownWindow, picker },

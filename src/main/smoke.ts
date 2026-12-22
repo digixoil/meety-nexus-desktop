@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
+import { basename } from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { channels } from '../shared/bridge.js';
 import { isMeetingLink } from './meetings.js';
@@ -191,6 +192,10 @@ export interface SmokeFixture {
   streams: () => number;
   /** Newer versions that the program has told about. */
   announced: () => readonly string[];
+  /** Paths of the files that the program has saved. */
+  downloaded: () => readonly string[];
+  /** Windows that show a file of a conversation. */
+  fileWindows: () => number;
 }
 
 export async function runSmoke(
@@ -233,6 +238,9 @@ export async function runSmoke(
       result.flow = { ...steps, opened: opened.length, rightLink: right, hidden, shown };
       const soak = await soakCycles(window, show, fixture.streams);
       result.soak = soak;
+      const files =
+        process.env.NEXUS_DESKTOP_SMOKE_FILES === '1' ? await filesCheck(window, fixture) : null;
+      result.files = files;
       const update = smokeUpdates() ? await updateCheck(window, fixture) : null;
       result.update = update;
       const page = process.env.NEXUS_DESKTOP_SMOKE_MEETING;
@@ -250,6 +258,7 @@ export async function runSmoke(
         soak.streams === 1 &&
         opened.length === 1 &&
         right &&
+        (files === null || files.passed) &&
         (update === null || update.passed) &&
         (own === null || own.passed);
     } catch (error) {
@@ -287,6 +296,72 @@ async function soakCycles(window: BrowserWindow, show: () => void, streams: () =
     streams: streams(),
     seconds: Math.round((performance.now() - started) / 100) / 10,
     heapGrowthKiB: Math.round((after - before) / 1024),
+  };
+}
+
+/** A conversation of the stand-in, which takes files for any. */
+const smokeConversation = '5d0c7a52-9f1e-4b8e-a3c4-2b7e9d1f6a80';
+
+/** Files of conversations through the gateway, in the window as the client sends and shows them: a
+ * picture goes up with its type and all its bytes, is shown, comes in part as a player asks for
+ * it, is downloaded into the downloads folder, and opens in a window of its own. */
+async function filesCheck(window: BrowserWindow, fixture: SmokeFixture) {
+  const page = (await window.webContents.executeJavaScript(`(async () => {
+    const base = '/api/v1/conversations/${smokeConversation}/attachments';
+    const canvas = document.createElement('canvas');
+    canvas.width = 2;
+    canvas.height = 2;
+    const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    const up = await new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', base + '?name=' + encodeURIComponent('dot.png'));
+      xhr.setRequestHeader('Content-Type', 'image/png');
+      xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
+      xhr.onerror = () => resolve({ status: 0, text: '' });
+      xhr.send(png);
+    });
+    let file = {};
+    try { file = JSON.parse(up.text); } catch {}
+    const image = new Image();
+    image.src = base + '/' + file.id + '?inline=true';
+    const shown = await image.decode().then(() => image.naturalWidth === 2, () => false);
+    const part = await fetch(base + '/' + file.id, { headers: { Range: 'bytes=0-3' } });
+    const partly = part.status === 206 && (await part.arrayBuffer()).byteLength === 4 &&
+      (part.headers.get('content-range') ?? '').startsWith('bytes 0-3/');
+    const link = document.createElement('a');
+    link.href = base + '/' + file.id;
+    link.download = 'dot.png';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.open(base + '/' + file.id + '?inline=true', '_blank');
+    return {
+      uploaded: up.status === 201 && file.size === png.size && file.streamed === true,
+      upload: up.status + ' ' + up.text.slice(0, 100),
+      size: png.size,
+      shown,
+      partly,
+    };
+  })()`)) as {
+    uploaded: boolean;
+    upload: string;
+    size: number;
+    shown: boolean;
+    partly: boolean;
+  };
+  for (let waited = 0; waited < 10_000; waited += 100) {
+    if (fixture.downloaded().length > 0 && fixture.fileWindows() > 0) break;
+    await sleep(100);
+  }
+  const [saved] = fixture.downloaded();
+  const downloaded =
+    saved !== undefined && basename(saved) === 'dot.png' && statSync(saved).size === page.size;
+  const windows = fixture.fileWindows();
+  return {
+    ...page,
+    downloaded,
+    windows,
+    passed: page.uploaded && page.shown && page.partly && downloaded && windows === 1,
   };
 }
 

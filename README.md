@@ -12,8 +12,8 @@
 [![GitHub Sponsors](https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/russlank)
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-%23FFDD00.svg?style=flat-square&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/russlank)
 
-**Calls on your own server, in a window of their own.** The desktop client for
-[Meety Nexus](https://github.com/russlank/meety-nexus): the same contacts, calls, history and
+**Calls and messages on your own server, in a window of their own.** The desktop client for
+[Meety Nexus](https://github.com/russlank/meety-nexus): the same contacts, calls, messages, history and
 settings as its web client, plus what a desktop program can do. The meetings themselves run in
 [Meety](https://github.com/russlank/meety).
 
@@ -22,7 +22,10 @@ settings as its web client, plus what a desktop program can do. The meetings the
 </p>
 
 - **Everything of the web client**: contacts with pictures, who of them is connected, calls, history,
-  and **new meetings** with a link for guests, now or planned for later. What your server offers depends on its version and settings.
+  **messages** with groups, threads, reactions and files, and **new meetings** with a link for guests, now or
+  planned for later. What your server offers depends on its version and settings.
+- **Files**: pictures, sound and video play in the window or in a window of their own; downloads go to
+  your downloads folder, and are never opened by the program.
 - **Sign in with a code** from your Nexus server, or by e-mail if it allows that; the sign-in stays in
   the system's store for secrets, never in the window.
 - **Calls ring here** even when the window is closed to the tray, with a system notification.
@@ -33,10 +36,10 @@ settings as its web client, plus what a desktop program can do. The meetings the
 - **Start at login**, close to the tray, diagnostics to copy (without codes or links), and a notice
   when a new version is out. All optional, all off at first except the notice.
 
-Windows and Linux. Tried with Meety Nexus 0.4.7 and Meety 0.4.3. Servers before 0.4.4 work too, without
+Windows and Linux. Tried with Meety Nexus 0.4.8 and Meety 0.4.3. Servers before 0.4.4 work too, without
 pictures, "Connected", new meetings and e-mail; planning needs 0.4.5. A server with notifications for closed
 browsers (0.4.6) needs 0.1.7 or later; creating an account with an invitation needs a server with
-invitations (0.4.7) and this version.
+invitations (0.4.7) and 0.1.8 or later; messages need a server with messages (0.4.8) and this version.
 
 ## Install
 

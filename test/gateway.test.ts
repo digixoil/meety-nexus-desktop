@@ -450,3 +450,188 @@ describe('the gateway', () => {
     expect(await gateway().serverVersion()).toBeNull();
   });
 });
+
+describe('files of conversations', () => {
+  const files = `${app}/conversations/${id}/attachments`;
+  const upload = (body: BodyInit, type = 'image/png') =>
+    new Request(`${files}?name=plan.png`, {
+      method: 'POST',
+      headers: { 'Content-Type': type },
+      body,
+      duplex: 'half',
+    } as RequestInit);
+  /** The server reads the whole file before it answers. */
+  const reading =
+    (status = 201) =>
+    async ({ init }: Sent) => {
+      const bytes = await new Response(init.body as ReadableStream).arrayBuffer();
+      return json({ id, size: bytes.byteLength }, status);
+    };
+  const file = (status = 200, headers: Record<string, string> = {}) =>
+    new Response(status === 416 ? null : 'file', {
+      status,
+      headers: { 'Content-Type': 'image/png', ...headers },
+    });
+
+  beforeEach(async () => {
+    await profile.signedIn(token);
+  });
+
+  it('sends a file as it is read, with its type and the token', async () => {
+    answer = reading();
+    const response = await gateway({ request: 4 }).handle(upload('x'.repeat(1000)));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ id, size: 1000 });
+    expect(only().url).toBe(`${server}/api/v1/conversations/${id}/attachments?name=plan.png`);
+    expect(header(only(), 'Content-Type')).toBe('image/png');
+    expect(header(only(), 'Authorization')).toBe(`Bearer ${token}`);
+    expect((only().init as { duplex?: string }).duplex).toBe('half');
+  });
+
+  it('sends a strange type as bytes; the server decides', async () => {
+    answer = reading();
+    await gateway().handle(upload('x', 'text/html; charset=utf-8'));
+    expect(header(only(), 'Content-Type')).toBe('application/octet-stream');
+  });
+
+  it('stops a file over the limit', async () => {
+    answer = reading();
+    const response = await gateway({ upload: 10 }).handle(upload('x'.repeat(100)));
+    expect(response.status).toBe(413);
+    expect((await response.json()).type).toBe('urn:meety-nexus:request-too-large');
+  });
+
+  it('waits for the server from the end of the file', async () => {
+    answer = async (one) => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return reading()(one);
+    };
+    // The file takes longer than the deadline of other requests.
+    const slow = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        controller.enqueue(new TextEncoder().encode('xy'));
+        controller.close();
+      },
+    });
+    const response = await gateway({ timeout: 20, uploadTimeout: 500 }).handle(upload(slow));
+    expect(response.status).toBe(201);
+  });
+
+  it('counts files going up apart from other requests', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    answer = async (one) => {
+      if (one.init.method === 'POST') await held;
+      return one.init.method === 'POST' ? reading()(one) : json({});
+    };
+    const limited = gateway({ uploads: 1, requests: 1 });
+    const first = limited.handle(upload('x'));
+    expect((await limited.handle(upload('y'))).status).toBe(429);
+    expect((await limited.handle(new Request(`${app}/me`))).status).toBe(200);
+    release();
+    expect((await first).status).toBe(201);
+  });
+
+  it('passes a file on with the headers that matter for it, under the policy for files', async () => {
+    answer = () =>
+      file(206, {
+        'Content-Length': '4',
+        'Content-Range': 'bytes 0-3/10',
+        'Accept-Ranges': 'bytes',
+        'Content-Disposition': "inline; filename*=UTF-8''plan.png",
+        ETag: '"ab"',
+        'Set-Cookie': 'a=b',
+        'X-Other': '1',
+      });
+    const response = await gateway().handle(
+      new Request(`${files}/${id}?inline=true`, {
+        headers: { Range: 'bytes=0-3', 'If-Range': '"ab"', Cookie: 'c=d' },
+      }),
+    );
+    expect(response.status).toBe(206);
+    expect(await response.text()).toBe('file');
+    expect(only().url).toBe(`${server}/api/v1/conversations/${id}/attachments/${id}?inline=true`);
+    expect(header(only(), 'Range')).toBe('bytes=0-3');
+    expect(header(only(), 'If-Range')).toBe('"ab"');
+    expect(header(only(), 'Cookie')).toBeUndefined();
+    expect(header(only(), 'Authorization')).toBe(`Bearer ${token}`);
+    const got = Object.fromEntries(response.headers);
+    expect(got).toMatchObject({
+      'content-type': 'image/png',
+      'content-range': 'bytes 0-3/10',
+      'accept-ranges': 'bytes',
+      'content-disposition': "inline; filename*=UTF-8''plan.png",
+      etag: '"ab"',
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'no-store',
+    });
+    expect(got['content-security-policy']).toContain('sandbox');
+    expect(got['set-cookie']).toBeUndefined();
+    expect(got['x-other']).toBeUndefined();
+  });
+
+  it('asks for no strange range', async () => {
+    answer = () => file();
+    await gateway().handle(new Request(`${files}/${id}`, { headers: { Range: 'lines=1\r\n' } }));
+    expect(header(only(), 'Range')).toBeUndefined();
+  });
+
+  it('a range beyond the file, and a file that is gone', async () => {
+    answer = () => file(416, { 'Content-Range': 'bytes */10' });
+    const beyond = await gateway().handle(new Request(`${files}/${id}`));
+    expect(beyond.status).toBe(416);
+    expect(beyond.headers.get('content-range')).toBe('bytes */10');
+    answer = () => json({ type: 'urn:meety-nexus:gone' }, 410);
+    const gone = await gateway().handle(new Request(`${files}/${id}`));
+    expect(gone.status).toBe(410);
+    expect((await gone.json()).type).toBe('urn:meety-nexus:gone');
+  });
+
+  it('counts files coming down until they end', async () => {
+    answer = () => file();
+    const limited = gateway({ downloads: 1 });
+    const first = await limited.handle(new Request(`${files}/${id}`));
+    expect((await limited.handle(new Request(`${files}/${id}`))).status).toBe(429);
+    await first.text();
+    expect((await limited.handle(new Request(`${files}/${id}`))).status).toBe(200);
+  });
+
+  it('a file stops when the sign-in ends', async () => {
+    answer = () =>
+      new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array(3)) }), {
+        headers: { 'Content-Type': 'video/mp4' },
+      });
+    const response = await gateway().handle(new Request(`${files}/${id}`));
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error('no file');
+    await reader.read();
+    await profile.forgetToken();
+    await expect(reader.read()).rejects.toThrow();
+  });
+
+  it.each([
+    ['a file', `${files}/${id}`, 'video/mp4'],
+    ['a stream', `${app}/events`, 'text/event-stream'],
+  ])('%s that the window gives up ends at the server too', async (_, address, type) => {
+    answer = () =>
+      new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array(3)) }), {
+        headers: { 'Content-Type': type },
+      });
+    const response = await gateway().handle(new Request(address));
+    const signal = only().init.signal as AbortSignal;
+    expect(signal.aborted).toBe(false);
+    await response.body?.cancel();
+    expect(signal.aborted).toBe(true);
+  });
+
+  it.each([
+    ['GET', `/conversations/${id}/attachments`],
+    ['PUT', `/conversations/${id}/attachments/${id}`],
+    ['GET', `/conversations/${id}/attachments/${id}/x`],
+    ['POST', `/conversations/${id}/messages/${id}`],
+  ])('only routes of the client: %s %s is not found', async (method, path) => {
+    const response = await gateway().handle(new Request(`${app}${path}`, { method }));
+    expect(response.status).toBe(404);
+  });
+});

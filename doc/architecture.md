@@ -19,12 +19,25 @@ ESLint enforces the column "May use".
 ## The window
 
 - Sandboxed, context isolation on, no Node, no webviews, no windows opened by the page, no navigation away from
-  its own pages, no downloads. Developer tools only in unpacked builds.
+  its own pages. Developer tools only in unpacked builds.
+- Downloads only of files of conversations (`downloads.ts`): saved in the downloads folder without asking, under a
+  name that is safe on every system and of its own (`plan (1).png`), never opened. The notice shows the file in its
+  folder.
+- "Open in new tab" for a picture, sound or video (`file-window.ts`): a window of its own with that one address,
+  JavaScript off, no bridge, no navigation, no new windows; closed when the sign-in ends. The file comes with the
+  server's policy for files (`sandbox`).
 - Its pages come from the program itself at `nexus-app://app/`, never from a server, under the same
   Content Security Policy as the web client of Nexus.
 - It reaches the server only at `nexus-app://app/api/v1/…`. The main process (`gateway.ts`) passes
   on the routes of the Client API, with limits on size, number and time, and adds the token. The
-  version of the server (`/version`) is asked without the token.
+  version of the server (`/version`) is asked without the token. Requests in JSON are read whole, up to
+  64 KiB; answers up to 4 MiB. A stream, or a file that the window gives up, ends its request to the server
+  too, so that no connection stays open.
+- Files of conversations do not go through memory whole. One going up is sent as it is read, in chunks
+  (`upstream.ts`: `net.fetch` would read it whole first), with its type if it looks like one, and is stopped
+  above 2 GB; the server has its own limit. One coming down is passed on as it arrives, with only its type,
+  length, ranges, name and tag, and the server's policy for files. Three go up and eight come down at the same
+  time, apart from other requests; a player asks for parts of its file.
 - The list of routes belongs to the program, as a limit on the window. A unit test runs every method
   of the installed client through it, so a client with a new request fails the gates until the list
   has the route.
@@ -188,8 +201,8 @@ data in a folder "Meety Nexus Desktop", invitation scheme `meety-nexus-desktop`.
 stand-in of the smoke with drawn people (`scripts/pictures.mjs`).
 
 - Unit tests (`test/`): addresses and invitation links, profile, preferences, new versions, the
-  Desktop settings, start at login on Linux, gateway, meetings, invitations, the own pages, the
-  bridge.
+  Desktop settings, start at login on Linux, gateway with files, downloads and their names, meetings,
+  invitations, the own pages, the bridge.
 - The smoke (`scripts/smoke.mjs`, `src/main/smoke.ts`) starts the built program with a profile of
   its own and checks from inside: the page has loaded, Node is out of reach, the bridge has exactly
   its functions, the policy has blocked nothing, the API goes through the gateway, other addresses
@@ -206,6 +219,9 @@ stand-in of the smoke with drawn people (`scripts/pictures.mjs`).
     stream again, exactly one stream is open. The growth of the page's heap is reported, not judged;
   - asked for new versions, a stand-in feed offers one: it is told once, and the page opened is that
     of the version, not the address in the answer;
+  - files of a conversation: a picture goes up from the window as the client sends it, in chunks, with all its
+    bytes; it is shown, comes in part for a range, is downloaded into the downloads folder, and opens in a window
+    of its own;
   - the window of a meeting, with a stand-in page: nothing of the program in reach, only the named
     permissions, other addresses refused or given to the browser, sharing refused on "Cancel" and
     otherwise the chosen source;

@@ -1,9 +1,14 @@
-import { BrowserWindow, type Session } from 'electron';
+import { BrowserWindow, type DownloadItem, type Event, type Session } from 'electron';
 import { isAppAddress } from '../shared/bridge.js';
+import { fileAddress } from './attachments.js';
 
 /** Only the program's own pages may run in its windows: no other address, no new windows, no
- * webviews. Of all permissions only notifications, and only for the own pages. */
-export function protectSession(session: Session) {
+ * webviews. Of all permissions only notifications, and only for the own pages. `download` decides
+ * about downloads (downloads.ts); without it there are none. */
+export function protectSession(
+  session: Session,
+  download: (event: Event, item: DownloadItem) => void = (event) => event.preventDefault(),
+) {
   session.setPermissionRequestHandler((contents, permission, decide, details) =>
     decide(
       permission === 'notifications' &&
@@ -14,10 +19,11 @@ export function protectSession(session: Session) {
   session.setPermissionCheckHandler(
     (_contents, permission, origin) => permission === 'notifications' && isAppAddress(origin),
   );
-  session.on('will-download', (event) => event.preventDefault());
+  session.on('will-download', download);
 }
 
-/** `openLink`: the window asks to open an address elsewhere; only known meetings open.
+/** `openLink`: the window asks to open an address elsewhere: a known meeting, or a file of a
+ * conversation to show in a window of its own.
  * `hidden`: the window stays in the tray until the person shows it. */
 export function createMainWindow({
   preload,
@@ -57,7 +63,8 @@ export function createMainWindow({
   });
   const contents = window.webContents;
   contents.on('will-navigate', (event, address) => {
-    if (!isAppAddress(address)) {
+    // A file to show would replace the program; one to download does not.
+    if (!isAppAddress(address) || fileAddress(address)?.inline) {
       event.preventDefault();
       openLink(address);
     }

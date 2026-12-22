@@ -20,8 +20,12 @@ const actions: Record<CallAction, true> = {
   'hang-up': true,
 };
 
-/** How to call each method of the client. A method that is missing here fails the first test. */
-const requests: Record<keyof Api, (api: Api) => Promise<unknown>> = {
+/** How to call each method of the client. A method that is missing here fails the first test.
+ * `get` loads an address as the window does, for a method that only names one. */
+const requests: Record<
+  keyof Api,
+  (api: Api, get: (url: string) => Promise<unknown>) => Promise<unknown>
+> = {
   signInByEmail: (api) => api.signInByEmail(),
   requestSignInCode: (api) => api.requestSignInCode('a@example.com'),
   account: (api) => api.account(),
@@ -62,6 +66,33 @@ const requests: Record<keyof Api, (api: Api) => Promise<unknown>> = {
     Promise.all((Object.keys(actions) as CallAction[]).map((action) => api.act(id, action))),
   join: (api) => api.join(id),
   events: (api) => api.events(id, new AbortController().signal),
+  conversations: (api) => api.conversations('next-page'),
+  conversation: (api) => api.conversation(id),
+  openDirect: (api) => api.openDirect(id),
+  createGroup: (api) => api.createGroup('Team', [id], 'all' as never),
+  changeConversation: (api) => api.changeConversation(id, { name: 'Team' }),
+  addMembers: (api) => api.addMembers(id, [id]),
+  setRole: (api) => api.setRole(id, id, 'owner' as never),
+  removeMember: (api) => api.removeMember(id, id),
+  messages: (api) =>
+    Promise.all([
+      api.messages(id),
+      api.messages(id, { before: 10, thread: id }),
+      api.messages(id, { since: 3 }),
+    ]),
+  sendMessage: (api) => api.sendMessage(id, id, 'Hello', id, undefined, [id]),
+  editMessage: (api) => api.editMessage(id, id, 'Hello', [id]),
+  react: (api) => api.react(id, id, '👍', true),
+  deleteMessage: (api) => api.deleteMessage(id, id),
+  uploadAttachment: (api) =>
+    api.uploadAttachment(id, new Blob(['picture'], { type: 'image/png' }), 'plan & notes.png'),
+  removeAttachment: (api) => api.removeAttachment(id, id),
+  attachmentUrl: (api, get) =>
+    Promise.all([get(api.attachmentUrl(id, id)), get(api.attachmentUrl(id, id, true))]),
+  typing: (api) => api.typing(id, id),
+  deleteConversation: (api) => api.deleteConversation(id),
+  clearConversation: (api) => api.clearConversation(id, 3),
+  markRead: (api) => api.markRead(id, 3),
 };
 
 const vault: Vault = {
@@ -98,16 +129,14 @@ describe('the routes of the installed client', () => {
     }) as unknown as typeof fetch;
     const serve = serveApp(folder, new Gateway(profile, upstream));
     const asked: string[] = [];
-    const api = new Api({
-      baseUrl: 'nexus-app://app',
-      fetch: (async (url: string, init: RequestInit) => {
-        asked.push(url);
-        return serve(new Request(url, init));
-      }) as typeof fetch,
-    });
+    const load = (async (url: string, init?: RequestInit) => {
+      asked.push(url);
+      return serve(new Request(url, init));
+    }) as typeof fetch;
+    const api = new Api({ baseUrl: 'nexus-app://app', fetch: load });
 
     // The empty answer is not what the client expects; only the way there counts.
-    await requests[method](api).catch(() => undefined);
+    await requests[method](api, (url) => load(url)).catch(() => undefined);
     expect(asked.length).toBeGreaterThan(0);
     expect(reached, `not let through: ${asked.join(', ')}`).toBe(asked.length);
   });

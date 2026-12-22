@@ -1,12 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { isAppAddress } from '../shared/bridge.js';
+import { fileAddress } from './attachments.js';
 import type { Gateway } from './gateway.js';
 
 /** The same policy as the page of a Nexus server, with `connect-src` to the own origin only: the
- * window reaches the server through the gateway. */
+ * window reaches the server through the gateway. Pictures, sound and video of conversations come
+ * through it too. */
 export const pagePolicy =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; " +
   "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
 
 const types: Record<string, string> = {
@@ -30,8 +32,9 @@ export function serveApp(directory: string, gateway: Gateway) {
       return new Response(null, { status: 404 });
     }
     if (url.pathname.startsWith('/api/v1/')) {
-      // The API is for scripts of the page, never a page itself.
-      if (request.headers.get('sec-fetch-mode') === 'navigate') {
+      // The API is for scripts of the page, never a page itself; only a file of a conversation is
+      // downloaded, or shown in a window of its own (file-window.ts).
+      if (request.headers.get('sec-fetch-mode') === 'navigate' && !fileAddress(request.url)) {
         return new Response(null, { status: 403 });
       }
       return gateway.handle(request);

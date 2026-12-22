@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { filePath, filePolicy, uploadPath, uuid } from './attachments.js';
 import type { Meetings } from './meetings.js';
 import type { Profile } from './profile.js';
 
@@ -7,23 +8,55 @@ import type { Profile } from './profile.js';
  * lets through only the routes and sizes of the Client API. */
 
 const namespace = 'urn:meety-nexus:';
-const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const conversation = `conversations/${uuid}`;
 
 /** The routes of the Client API that the communication client uses. `test/client-routes.test.ts`
  * runs every request of the installed client through them. */
 const routes: Record<string, RegExp> = {
   GET: new RegExp(
-    `^/(?:me|devices|users(?:/${uuid}/picture/[\\w-]{1,64})?|directory|settings|events|presence|sign-in|account(?:/gravatar)?|calls(?:/current|/${uuid})?)$`,
+    `^/(?:me|devices|users(?:/${uuid}/picture/[\\w-]{1,64})?|directory|settings|events|presence|sign-in|account(?:/gravatar)?|calls(?:/current|/${uuid})?|conversations|${conversation}(?:/messages|/attachments/${uuid})?)$`,
   ),
   POST: new RegExp(
-    `^/(?:devices(?:/codes)?|accounts|invitations/check|sign-in/email|account/email(?:/confirmation)?|meetings|calls(?:/seen|/${uuid}/(?:ringing|accept|decline|cancel|hang-up|join))?)$`,
+    `^/(?:devices(?:/codes)?|accounts|invitations/check|sign-in/email|account/email(?:/confirmation)?|meetings|calls(?:/seen|/${uuid}/(?:ringing|accept|decline|cancel|hang-up|join))?|conversations|${conversation}/(?:members|messages|attachments|typing))$`,
   ),
-  PATCH: new RegExp(`^/(?:settings|account|devices/${uuid})$`),
-  PUT: new RegExp(`^/(?:directory/${uuid}|account/picture)$`),
+  PATCH: new RegExp(
+    `^/(?:settings|account|devices/${uuid}|${conversation}(?:/members/${uuid}|/messages/${uuid})?)$`,
+  ),
+  PUT: new RegExp(
+    `^/(?:directory/${uuid}|account/picture|${conversation}/(?:messages/${uuid}/reactions|cleared|read))$`,
+  ),
   DELETE: new RegExp(
-    `^/(?:devices/(?:current|${uuid})|directory/${uuid}|account/(?:email(?:/confirmation)?|picture)|calls)$`,
+    `^/(?:devices/(?:current|${uuid})|directory/${uuid}|account/(?:email(?:/confirmation)?|picture)|calls|${conversation}(?:/members/${uuid}|/messages/${uuid}|/attachments/${uuid})?)$`,
   ),
 };
+
+/** What a request is, for its limits: an event stream, a file going up or coming down, or an
+ * ordinary request with an answer in JSON. */
+type Kind = 'plain' | 'stream' | 'upload' | 'download';
+
+const kindOf = (method: string, path: string): Kind =>
+  method === 'GET' && path === '/events'
+    ? 'stream'
+    : method === 'POST' && uploadPath.test(path)
+      ? 'upload'
+      : method === 'GET' && filePath.test(path)
+        ? 'download'
+        : 'plain';
+
+/** A type as browsers send it for a file; the server decides what it takes. */
+const fileType = /^[\w.+-]{1,63}\/[\w.+-]{1,63}$/;
+/** Ranges that a player asks for. */
+const range = /^bytes=[\d, -]{1,200}$/;
+/** What of an answer with a file reaches the window; the server's policy comes along. */
+const fileHeaders = [
+  'content-type',
+  'content-length',
+  'content-range',
+  'accept-ranges',
+  'content-disposition',
+  'etag',
+  'last-modified',
+];
 
 /** Also without a sign-in, and never with the token. */
 const open = /^\/(?:sign-in(?:\/email)?|invitations\/check)$/;
@@ -35,32 +68,43 @@ const userPicture = /^\/users\/.+\/picture\//;
 const pictureTypes = ['image/jpeg', 'image/png'];
 
 export interface GatewayLimits {
-  /** Bytes of a request body. */
+  /** Bytes of a request body in JSON: a message has up to 4,000 characters. */
   request: number;
+  /** Bytes of a file going up: the server has its own, smaller limit. */
+  upload: number;
   /** Bytes of an own picture. */
   picture: number;
   /** Bytes of an answer that is not a stream: settings can hold 200 values of 2,048 characters. */
   answer: number;
-  /** Requests at the same time, streams not counted. */
+  /** Requests at the same time, streams and files not counted. */
   requests: number;
   streams: number;
+  /** Files going up and coming down at the same time: a player asks for parts of its file. */
+  uploads: number;
+  downloads: number;
   /** Milliseconds until the server has to answer; a stream has to begin. */
   timeout: number;
   /** The same for a new meeting: Nexus asks Meety first. */
   meetingTimeout: number;
+  /** For a file going up, from the end of its bytes: the server stores it first. */
+  uploadTimeout: number;
   /** Pictures of people that are kept in memory, and how many are fetched at the same time. */
   pictures: number;
   pictureRequests: number;
 }
 
 export const defaultLimits: GatewayLimits = {
-  request: 16 * 1024,
+  request: 64 * 1024,
+  upload: 2_000_000_000,
   picture: 64 * 1024,
   answer: 4 * 1024 * 1024,
   requests: 16,
   streams: 2,
+  uploads: 3,
+  downloads: 8,
   timeout: 10_000,
   meetingTimeout: 25_000,
+  uploadTimeout: 60_000,
   pictures: 300,
   pictureRequests: 6,
 };
@@ -119,8 +163,8 @@ export class Gateway {
   /** The token for the code that was tried last. If the answer is lost, the same code and the same
    * token give the same device. Older servers choose a token themselves. */
   #signingIn: { server: string; code: string; token: string } | null = null;
-  #requests = 0;
-  #streams = 0;
+  readonly #busy: Record<Kind, number> = { plain: 0, stream: 0, upload: 0, download: 0 };
+  readonly #most: Record<Kind, number>;
 
   constructor(
     profile: Profile,
@@ -133,11 +177,17 @@ export class Gateway {
     this.#limits = limits;
     this.#meetings = meetings;
     this.#pictures = new Pictures(limits.pictures, limits.pictureRequests);
+    this.#most = {
+      plain: limits.requests,
+      stream: limits.streams,
+      upload: limits.uploads,
+      download: limits.downloads,
+    };
   }
 
   /** Event streams that are open now. */
   get openStreams() {
-    return this.#streams;
+    return this.#busy.stream;
   }
 
   /** What the selected server says about its version, or `null` if it does not answer like Nexus in
@@ -167,18 +217,19 @@ export class Gateway {
   async handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname.slice('/api/v1'.length);
-    const route = routes[request.method];
+    const { method } = request;
+    const route = routes[method];
     if (!route?.test(path) || url.search.length > 1024) {
       return new Response(null, { status: 404 });
     }
-    if (request.method === 'GET' && userPicture.test(path)) {
+    if (method === 'GET' && userPicture.test(path)) {
       return this.#picture(path);
     }
-    const stream = request.method === 'GET' && path === '/events';
-    if (stream ? this.#streams >= this.#limits.streams : this.#requests >= this.#limits.requests) {
+    const kind = kindOf(method, path);
+    if (this.#busy[kind] >= this.#most[kind]) {
       return problem(429, 'too-many-requests', { 'Retry-After': '1' });
     }
-    const signIn = request.method === 'POST' && signIns.test(path);
+    const signIn = method === 'POST' && signIns.test(path);
     const { server, token, lifetime } = this.#profile;
     if (server === null) {
       return problem(400, 'server-required');
@@ -188,74 +239,77 @@ export class Gateway {
       return signIn ? problem(409, 'already-signed-in') : problem(401, 'sign-in-required');
     }
 
-    if (stream) this.#streams++;
-    else this.#requests++;
-    let streaming = false;
+    this.#busy[kind]++;
+    // A stream or a file coming down gives its place back when it ends.
+    let handedOver = false;
+    // Until the answer is read; for a stream or a file coming down, until it begins; for a file
+    // going up, from the end of its bytes.
+    const late = new AbortController();
+    // A stream or a file that the window gives up ends at the server too: cancelling the body
+    // alone keeps the connection, and a few of them are all there are per server.
+    const finished = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = (ms: number) => {
+      timer = setTimeout(() => late.abort(), ms);
+    };
     try {
-      let body: Uint8Array<ArrayBuffer> | undefined;
-      if (request.body) {
-        try {
-          const { picture, request: longest } = this.#limits;
-          body = await readLimited(request.body, path === '/account/picture' ? picture : longest);
-        } catch {
-          return problem(413, 'request-too-large');
-        }
+      const sent = await this.#body(kind, request, path, server, signIn, () =>
+        deadline(this.#limits.uploadTimeout),
+      );
+      if (sent instanceof Response) {
+        return sent;
       }
-      if (signIn && body) {
-        body = this.#withToken(body, server);
+      if (kind !== 'upload' || !sent.body) {
+        deadline(path === '/meetings' ? this.#limits.meetingTimeout : this.#limits.timeout);
       }
-      const timeout = path === '/meetings' ? this.#limits.meetingTimeout : this.#limits.timeout;
-      // Until the answer is read; for a stream, until it begins.
-      const late = new AbortController();
-      const timer = setTimeout(() => late.abort(), timeout);
-      const headers: Record<string, string> = {
-        Accept: stream
-          ? 'text/event-stream'
-          : path === '/account/gravatar'
-            ? `${pictureTypes.join(', ')}, application/problem+json`
-            : 'application/json, application/problem+json',
-      };
+      const headers = this.#headers(kind, request, path, sent.body !== null);
       if (token !== null && !anybody) headers.Authorization = `Bearer ${token}`;
-      const sentType = request.headers.get('content-type') ?? '';
-      if (body) {
-        headers['Content-Type'] =
-          path === '/account/picture' && pictureTypes.includes(sentType)
-            ? sentType
-            : 'application/json';
-      }
       let upstream: Response;
       try {
         upstream = await this.#fetch(`${server}/api/v1${path}${url.search}`, {
-          method: request.method,
+          method,
           headers,
-          body: body ?? null,
-          signal: AbortSignal.any([request.signal, lifetime, late.signal]),
+          body: sent.body,
+          // A file goes up as it is read.
+          ...(kind === 'upload' ? { duplex: 'half' } : {}),
+          signal: AbortSignal.any([request.signal, lifetime, late.signal, finished.signal]),
           // A token never follows a redirect to another address.
           redirect: 'error',
           credentials: 'omit',
           cache: 'no-store',
-        });
+        } as RequestInit);
       } catch {
-        clearTimeout(timer);
+        if (sent.tooLarge()) return problem(413, 'request-too-large');
         return problem(502, lifetime.aborted ? 'session-changed' : 'unreachable');
       }
       if (lifetime.aborted) {
-        clearTimeout(timer);
         await upstream.body?.cancel().catch(() => undefined);
         return problem(503, 'session-changed');
       }
 
       const type = upstream.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
-      if (stream && upstream.ok && type === 'text/event-stream' && upstream.body) {
+      const json = type === 'application/json' || type === 'application/problem+json';
+      if (kind === 'stream' && upstream.ok && type === 'text/event-stream' && upstream.body) {
         // Only an accepted stream may last; an error answer on this route is read under the deadline too.
         clearTimeout(timer);
-        streaming = true;
-        return new Response(
-          this.#relay(upstream.body, () => this.#streams--),
-          {
-            headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' },
-          },
-        );
+        handedOver = true;
+        const ended = () => {
+          this.#busy.stream--;
+          finished.abort();
+        };
+        return new Response(this.#relay(upstream.body, ended), {
+          headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' },
+        });
+      }
+      if (kind === 'download' && !json && [200, 206, 416].includes(upstream.status)) {
+        clearTimeout(timer);
+        return this.#file(upstream, () => {
+          handedOver = true;
+          return () => {
+            this.#busy.download--;
+            finished.abort();
+          };
+        });
       }
 
       let content = new Uint8Array();
@@ -264,8 +318,6 @@ export class Gateway {
           content = await readLimited(upstream.body, this.#limits.answer);
         } catch (error) {
           return problem(502, error instanceof TooLong ? 'answer-too-large' : 'unreachable');
-        } finally {
-          clearTimeout(timer);
         }
       }
       clearTimeout(timer);
@@ -275,18 +327,107 @@ export class Gateway {
       if (path === '/account/gravatar' && upstream.ok && type && pictureTypes.includes(type)) {
         return pictureAnswer({ type, content });
       }
-      const json = type === 'application/json' || type === 'application/problem+json';
       const text = new TextDecoder().decode(content);
-      return await this.#answer(upstream, json ? text : null, {
-        signIn,
-        path,
-        method: request.method,
-        lifetime,
-      });
+      return await this.#answer(upstream, json ? text : null, { signIn, path, method, lifetime });
     } finally {
-      if (stream && !streaming) this.#streams--;
-      if (!stream) this.#requests--;
+      clearTimeout(timer);
+      if (!handedOver) this.#busy[kind]--;
     }
+  }
+
+  /** The body that goes to the server: a file as it is read and at most `upload` bytes, otherwise
+   * read whole first. A sign-in gets the token from here. */
+  async #body(
+    kind: Kind,
+    request: Request,
+    path: string,
+    server: string,
+    signIn: boolean,
+    ended: () => void,
+  ): Promise<{ body: RequestInit['body']; tooLarge: () => boolean } | Response> {
+    if (!request.body) {
+      return { body: null, tooLarge: () => false };
+    }
+    if (kind === 'upload') {
+      const limit = this.#limits.upload;
+      let size = 0;
+      let tooLarge = false;
+      const body = request.body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            size += chunk.byteLength;
+            if (size > limit) {
+              tooLarge = true;
+              controller.error(new TooLong());
+            } else {
+              controller.enqueue(chunk);
+            }
+          },
+          flush: ended,
+        }),
+      );
+      return { body, tooLarge: () => tooLarge };
+    }
+    let body: Uint8Array<ArrayBuffer>;
+    try {
+      const { picture, request: longest } = this.#limits;
+      body = await readLimited(request.body, path === '/account/picture' ? picture : longest);
+    } catch {
+      return problem(413, 'request-too-large');
+    }
+    return { body: signIn ? this.#withToken(body, server) : body, tooLarge: () => false };
+  }
+
+  /** What the request asks the server for, and what it sends. */
+  #headers(kind: Kind, request: Request, path: string, withBody: boolean) {
+    const headers: Record<string, string> = {
+      Accept:
+        kind === 'stream'
+          ? 'text/event-stream'
+          : kind === 'download'
+            ? '*/*'
+            : path === '/account/gravatar'
+              ? `${pictureTypes.join(', ')}, application/problem+json`
+              : 'application/json, application/problem+json',
+    };
+    const sentType = request.headers.get('content-type') ?? '';
+    if (withBody) {
+      headers['Content-Type'] =
+        kind === 'upload'
+          ? fileType.test(sentType)
+            ? sentType
+            : 'application/octet-stream'
+          : path === '/account/picture' && pictureTypes.includes(sentType)
+            ? sentType
+            : 'application/json';
+    }
+    if (kind === 'download') {
+      const asked = request.headers.get('range');
+      if (asked !== null && range.test(asked)) headers.Range = asked;
+      const unchanged = request.headers.get('if-range');
+      if (asked !== null && unchanged !== null && unchanged.length <= 200) {
+        headers['If-Range'] = unchanged;
+      }
+    }
+    return headers;
+  }
+
+  /** A file for the window, passed on as it comes, with the server's headers that matter for it and
+   * a policy under which nothing of it runs. `handOver` gives the place of the download to the
+   * stream, which gives it back when it ends. */
+  #file(upstream: Response, handOver: () => () => void): Response {
+    const headers: Record<string, string> = {
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': filePolicy,
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    };
+    for (const name of fileHeaders) {
+      const value = upstream.headers.get(name);
+      if (value !== null) headers[name] = value;
+    }
+    const body = upstream.body ? this.#relay(upstream.body, handOver()) : null;
+    return new Response(body, { status: upstream.status, headers });
   }
 
   /** The body of a sign-in with a token from here. What is none goes out as it is: the server says

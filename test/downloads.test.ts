@@ -1,0 +1,107 @@
+import { EventEmitter } from 'node:events';
+import { join } from 'node:path';
+import type { DownloadItem, Event } from 'electron';
+import { Downloads, safeName } from '../src/main/downloads.js';
+
+const id = '0b6c2b8e-55a4-4c1e-9c43-7f1a2b3c4d5e';
+const fileUrl = `nexus-app://app/api/v1/conversations/${id}/attachments/${id}`;
+const folder = join('/home', 'ada', 'Downloads');
+
+class Item extends EventEmitter {
+  savePath = '';
+  constructor(
+    readonly url: string,
+    readonly name: string,
+  ) {
+    super();
+  }
+  getURL = () => this.url;
+  getFilename = () => this.name;
+  setSavePath = (path: string) => {
+    this.savePath = path;
+  };
+}
+
+function setUp(existing: string[] = []) {
+  const saved: string[] = [];
+  const failed: string[] = [];
+  const downloads = new Downloads({
+    folder: () => folder,
+    exists: (path) => existing.includes(path),
+    saved: (path) => saved.push(path),
+    failed: (name) => failed.push(name),
+  });
+  const take = (url: string, name: string) => {
+    const item = new Item(url, name);
+    let prevented = false;
+    downloads.take(
+      { preventDefault: () => (prevented = true) } as unknown as Event,
+      item as unknown as DownloadItem,
+    );
+    return { item, prevented };
+  };
+  return { take, saved, failed };
+}
+
+describe('downloads', () => {
+  it('saves files of conversations in the folder, without asking', () => {
+    const { take, saved } = setUp();
+    const { item, prevented } = take(fileUrl, 'plan.png');
+    expect(prevented).toBe(false);
+    expect(item.savePath).toBe(join(folder, 'plan.png'));
+    item.emit('done', {}, 'completed');
+    expect(saved).toEqual([join(folder, 'plan.png')]);
+  });
+
+  it.each([
+    'https://example.com/plan.png',
+    'nexus-app://app/api/v1/me',
+    'nexus-app://other/api/v1/conversations/x/attachments/y',
+  ])('downloads nothing else: %s', (url) => {
+    const { take } = setUp();
+    const { item, prevented } = take(url, 'plan.png');
+    expect(prevented).toBe(true);
+    expect(item.savePath).toBe('');
+  });
+
+  it('gives each file a name of its own, also two at the same time', () => {
+    const { take } = setUp([join(folder, 'plan.png')]);
+    const first = take(fileUrl, 'plan.png').item;
+    const second = take(fileUrl, 'plan.png').item;
+    expect(first.savePath).toBe(join(folder, 'plan (1).png'));
+    expect(second.savePath).toBe(join(folder, 'plan (2).png'));
+    first.emit('done', {}, 'cancelled');
+    expect(take(fileUrl, 'plan.png').item.savePath).toBe(join(folder, 'plan (1).png'));
+  });
+
+  it('tells when a download fails, not when it is cancelled', () => {
+    const { take, saved, failed } = setUp();
+    take(fileUrl, 'a.txt').item.emit('done', {}, 'interrupted');
+    take(fileUrl, 'b.txt').item.emit('done', {}, 'cancelled');
+    expect(failed).toEqual(['a.txt']);
+    expect(saved).toEqual([]);
+  });
+});
+
+describe('the name of a saved file', () => {
+  it.each([
+    ['plan.png', 'plan.png'],
+    ['../../.bashrc', 'bashrc'],
+    ['..\\..\\start.bat', 'start.bat'],
+    ['a:b*c?.txt', 'a_b_c_.txt'],
+    ['line\nbreak.txt', 'line_break.txt'],
+    ['CON.txt', '_CON.txt'],
+    ['nul', '_nul'],
+    ['report. ', 'report'],
+    ['', 'file'],
+    ['...', 'file'],
+  ])('%j becomes %j', (given, expected) => {
+    expect(safeName(given)).toBe(expected);
+  });
+
+  it('keeps a long name short, with its extension', () => {
+    const name = safeName(`${'x'.repeat(300)}.pdf`);
+    expect(name).toHaveLength(150);
+    expect(name.endsWith('.pdf')).toBe(true);
+  });
+});

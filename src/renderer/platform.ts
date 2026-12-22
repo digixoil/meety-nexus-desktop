@@ -1,6 +1,7 @@
 import type { Platform } from '@meety-labs/nexus-client/core';
 import { BrowserNotifications, BrowserSound } from '@meety-labs/nexus-client/browser';
 import type { DesktopBridge } from '../shared/bridge';
+import { thumbnail } from './thumbnail';
 
 /** The place the communication client runs in: one window of the program. The main process
  * opens meetings, in the browser of the system or in a window of their own. */
@@ -47,6 +48,7 @@ export function desktopPlatform(bridge: DesktopBridge, deviceName: string) {
     alone: (_name, signal, work) => (signal.aborted ? Promise.resolve() : work()),
     shareSilence: () => undefined,
     onSilence: () => () => undefined,
+    thumbnail,
   };
 
   /** A code of an invitation that the person has pasted: offered to the sign-in, not used. */

@@ -6,6 +6,25 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The client of Meety Nexus 0.4.8, with messages: direct conversations and groups, threads, reactions, files and
+  the size of message text. Pictures, sound and video play in the window; "Open in new tab" shows the file in a
+  window of its own, without scripts. Downloads go to the downloads folder under a name of their own, with a notice
+  that shows the file in its folder; nothing else is downloaded, and nothing downloaded is opened.
+- Pictures get a small preview before they are sent, drawn in the window.
+
+### Changed
+
+- Files go up as they are read, up to the limit of the server, and come down as they arrive, with ranges for
+  players. Requests in JSON may have 64 KiB instead of 16 KiB: a message has up to 4,000 characters.
+- `@meety-labs/ui` 0.7.0.
+
+### Fixed
+
+- An event stream that the window gave up, as after waking up, kept its connection to the server open. With a server
+  without HTTP/2, the program could then wait up to the deadline for its requests. Now the connection ends too.
+
 ## [0.1.8] - 2026-12-21
 
 ### Added

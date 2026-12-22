@@ -1,5 +1,6 @@
-// A small stand-in for a Nexus server, for the smoke: the routes of the Client API that signing in
-// and one call need, with answers in the shape of the published description. Loopback only.
+// A small stand-in for a Nexus server, for the smoke: the routes of the Client API that signing in,
+// one call and files of a conversation need, with answers in the shape of the published
+// description. Loopback only.
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 
@@ -18,6 +19,7 @@ export function startFakeNexus({ person = me, version = serverVersion, answers =
   let current = null;
   const streams = new Set();
   const seen = [];
+  const files = new Map();
 
   const send = (response, status, body, type = 'application/json') => {
     response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -37,9 +39,11 @@ export function startFakeNexus({ person = me, version = serverVersion, answers =
     const path = url.pathname.replace(/^\/api\/v1/, '');
     const route = `${request.method} ${path}`;
     seen.push(route);
-    let body = '';
-    request.on('data', (chunk) => (body += chunk));
+    const chunks = [];
+    request.on('data', (chunk) => chunks.push(chunk));
     request.on('end', () => {
+      const bytes = Buffer.concat(chunks);
+      const body = bytes.toString();
       // A stand-in for the release feed on GitHub; the address in it must not be followed.
       if (route === 'GET /releases/latest') {
         return send(response, 200, {
@@ -122,6 +126,47 @@ export function startFakeNexus({ person = me, version = serverVersion, answers =
           });
           return;
         }
+      }
+      const upload = /^\/conversations\/[\w-]{36}\/attachments$/.test(path);
+      if (request.method === 'POST' && upload) {
+        const file = {
+          id: randomUUID(),
+          name: url.searchParams.get('name') ?? 'file',
+          contentType: request.headers['content-type'] ?? 'application/octet-stream',
+          size: bytes.length,
+          width: null,
+          height: null,
+          available: true,
+          inline: true,
+        };
+        files.set(file.id, { ...file, bytes });
+        // Not of Nexus: tells the smoke that the file came as it was read, not whole.
+        return send(response, 201, {
+          ...file,
+          streamed: request.headers['transfer-encoding'] === 'chunked',
+        });
+      }
+      const download = path.match(/^\/conversations\/[\w-]{36}\/attachments\/([\w-]{36})$/);
+      const file = request.method === 'GET' && download ? files.get(download[1]) : undefined;
+      if (file) {
+        const inline = url.searchParams.get('inline') === 'true';
+        const headers = {
+          'Content-Type': file.contentType,
+          'Accept-Ranges': 'bytes',
+          'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+        };
+        const asked = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range ?? '');
+        if (asked) {
+          const [from, to] = [Number(asked[1]), Math.min(Number(asked[2]), file.size - 1)];
+          response.writeHead(206, {
+            ...headers,
+            'Content-Range': `bytes ${from}-${to}/${file.size}`,
+            'Content-Length': to - from + 1,
+          });
+          return response.end(file.bytes.subarray(from, to + 1));
+        }
+        response.writeHead(200, { ...headers, 'Content-Length': file.size });
+        return response.end(file.bytes);
       }
       if (request.method === 'POST' && current && path === `/calls/${current.id}/join`) {
         return send(response, 200, { url: meetingLink });
