@@ -249,6 +249,20 @@ describe('the gateway', () => {
     expect((await response.json()).type).toBe('urn:meety-nexus:answer-too-large');
   });
 
+  it('passes the largest page of messages that Nexus sends', async () => {
+    await profile.signedIn(token);
+    // Nexus keeps an answer with messages below 2 MiB; emoji are 12 bytes in JSON for 2 characters.
+    const text = '\\ud83d\\ude00'.repeat(2000);
+    const page = `{"messages":[${Array.from({ length: 87 }, () => `{"text":"${text}"}`).join(',')}],"complete":false}`;
+    expect(page.length).toBeGreaterThan(2 * 1024 * 1024 - 30 * 1024);
+    answer = () => new Response(page, { headers: { 'Content-Type': 'application/json' } });
+    const response = await gateway().handle(
+      new Request(`${app}/conversations/${id}/messages?limit=100`),
+    );
+    expect(response.status).toBe(200);
+    expect((await response.text()).length).toBe(page.length);
+  });
+
   it('limits requests at the same time', async () => {
     await profile.signedIn(token);
     let release!: () => void;

@@ -13,6 +13,12 @@ All notable changes are listed here. The format follows
 - On Windows and macOS, two downloads at once whose names differ only in case, such as `Plan.png` and `plan.png`,
   could be written to one file. The second now gets a name of its own.
 
+### Changed
+
+- The gateway is split into its routes, what goes to the server, how answers come back, and how streams and files are
+  relayed. A test checks every route of the server's description: the gateway passes it or leaves it out on purpose,
+  with the reason. A page of messages of the largest size that Nexus sends passes.
+
 ## [0.1.9] - 2026-12-22
 
 Messages need a Meety Nexus server with messages (0.4.8).
