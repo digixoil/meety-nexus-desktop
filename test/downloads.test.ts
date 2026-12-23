@@ -22,7 +22,7 @@ class Item extends EventEmitter {
   };
 }
 
-function setUp(existing: string[] = []) {
+function setUp(existing: string[] = [], platform: NodeJS.Platform = 'linux') {
   const saved: string[] = [];
   const failed: string[] = [];
   const downloads = new Downloads({
@@ -30,6 +30,7 @@ function setUp(existing: string[] = []) {
     exists: (path) => existing.includes(path),
     saved: (path) => saved.push(path),
     failed: (name) => failed.push(name),
+    platform,
   });
   const take = (url: string, name: string) => {
     const item = new Item(url, name);
@@ -74,6 +75,23 @@ describe('downloads', () => {
     expect(take(fileUrl, 'plan.png').item.savePath).toBe(join(folder, 'plan (1).png'));
   });
 
+  it.each(['win32', 'darwin'] as const)(
+    'on %s, names that differ only in case are one name',
+    (platform) => {
+      const { take } = setUp([], platform);
+      const first = take(fileUrl, 'Plan.png').item;
+      const second = take(fileUrl, 'plan.png').item;
+      expect(first.savePath).toBe(join(folder, 'Plan.png'));
+      expect(second.savePath).toBe(join(folder, 'plan (1).png'));
+    },
+  );
+
+  it('on Linux, they are two names', () => {
+    const { take } = setUp();
+    take(fileUrl, 'Plan.png');
+    expect(take(fileUrl, 'plan.png').item.savePath).toBe(join(folder, 'plan.png'));
+  });
+
   it('tells when a download fails, not when it is cancelled', () => {
     const { take, saved, failed } = setUp();
     take(fileUrl, 'a.txt').item.emit('done', {}, 'interrupted');
@@ -103,7 +121,26 @@ describe('the name of a saved file', () => {
 
   it('keeps a long name short, with its extension', () => {
     const name = safeName(`${'x'.repeat(300)}.pdf`);
-    expect(name).toHaveLength(150);
+    expect(name).toHaveLength(200);
     expect(name.endsWith('.pdf')).toBe(true);
+  });
+
+  it.each([
+    ['Chinese', '计划'.repeat(100)],
+    ['emoji', '👩‍👩‍👧‍👦🇸🇪'.repeat(40)],
+    ['accents', 'é'.repeat(300)],
+  ])('keeps a long name in %s within 200 bytes, of whole characters', (_kind, stem) => {
+    const name = safeName(`${stem}.pdf`);
+    expect(Buffer.byteLength(name, 'utf8')).toBeLessThanOrEqual(200);
+    expect(name.endsWith('.pdf')).toBe(true);
+    const kept = name.slice(0, -4);
+    expect(stem.startsWith(kept)).toBe(true); // Nothing cut inside a character.
+    expect(kept.length).toBeGreaterThan(0);
+  });
+
+  it('drops an extension that is too long to be one', () => {
+    const name = safeName(`report.${'x'.repeat(300)}`);
+    expect(Buffer.byteLength(name, 'utf8')).toBeLessThanOrEqual(200);
+    expect(name.startsWith('report.')).toBe(true);
   });
 });

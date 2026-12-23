@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Downloaded files with long names in Chinese, emoji or other letters of several bytes could get a name longer than
+  the system takes. Names are now cut at 200 bytes, between whole characters, keeping their extension.
+- On Windows and macOS, two downloads at once whose names differ only in case, such as `Plan.png` and `plan.png`,
+  could be written to one file. The second now gets a name of its own.
+
 ## [0.1.9] - 2026-12-22
 
 Messages need a Meety Nexus server with messages (0.4.8).
