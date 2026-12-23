@@ -6,14 +6,30 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+Made for Meety Nexus 0.5.0, whose messages work in a new way: messages need a server of 0.5 or later. Desktop 0.1.x
+shows no messages with such a server.
+
+### Added
+
+- Before a server is chosen, and at each start, the program asks the server whether this version fits. A server that
+  needs a newer version is not chosen; the message names the version and the host of the page where it is. While
+  signed in, the bar above the window says when the server needs or recommends a newer version, or is older than the
+  program; **Get it** opens the page that the server names, or the releases of this program.
+- The program names itself to the server (`Nexus-Client: desktop/<version>`), for the server's counts. Nothing else
+  is sent with it.
+
+### Changed
+
+- The client of Meety Nexus 0.5.0: messages, replies of threads and changes come on their own routes, and an edit
+  names the revision that it began from; if somebody changed the message meanwhile, the program shows the new text and
+  keeps the draft. The gateway passes the new routes and leaves out the one of push (`/devices/current/news`).
+
 ### Fixed
 
 - Downloaded files with long names in Chinese, emoji or other letters of several bytes could get a name longer than
   the system takes. Names are now cut at 200 bytes, between whole characters, keeping their extension.
 - On Windows and macOS, two downloads at once whose names differ only in case, such as `Plan.png` and `plan.png`,
   could be written to one file. The second now gets a name of its own.
-
-### Changed
 
 - The gateway is split into its routes, what goes to the server, how answers come back, and how streams and files are
   relayed. A test checks every route of the server's description: the gateway passes it or leaves it out on purpose,

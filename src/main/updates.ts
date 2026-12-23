@@ -79,11 +79,21 @@ export class Updates {
 
   constructor(deps: UpdateDependencies, supported: boolean) {
     this.#deps = deps;
-    this.#state = { status: supported ? 'idle' : 'unsupported', version: null, checkedAt: null };
+    this.#state = {
+      status: supported ? 'idle' : 'unsupported',
+      version: null,
+      checkedAt: null,
+      server: null,
+    };
   }
 
   get state(): UpdateState {
     return this.#state;
+  }
+
+  /** What the selected server says, also for a development build; `null` when no server is selected. */
+  serverSays(server: UpdateState['server']) {
+    this.#set({ server });
   }
 
   /** Turns the checks on or off; on means a first check soon after. */
@@ -133,7 +143,7 @@ export class Updates {
       answer = null;
     }
     const checkedAt = this.#deps.now();
-    let next: UpdateState | null = null;
+    let next: Omit<UpdateState, 'server'> | null = null;
     if (answer?.status === 404) {
       // No release yet.
       next = { status: 'upToDate', version: null, checkedAt };

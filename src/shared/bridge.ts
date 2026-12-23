@@ -24,6 +24,19 @@ export interface UpdateState {
   version: string | null;
   /** When the last answer came, in milliseconds since 1970. */
   checkedAt: number | null;
+  /** What the selected server says about this version; `null` before it has been asked. */
+  server: ServerFit | null;
+}
+
+/** From the server's discovery document. `update`: this version does not work with the server.
+ * `notice`: it works, and `version` is recommended. `older`: the server is older than this program;
+ * messages may not work. */
+export interface ServerFit {
+  verdict: 'fits' | 'notice' | 'update' | 'older';
+  /** The version that the server needs or recommends. */
+  version: string | null;
+  /** The server's own page with the releases, if it names one (https only). */
+  releases: string | null;
 }
 
 export interface DesktopState {
@@ -68,7 +81,8 @@ export interface DesktopBridge {
   onWake(listener: () => void): () => void;
   /** Looks for a newer version now. */
   checkUpdates(): void;
-  /** Opens the release page of the newer version in the browser of the system. */
+  /** Opens the release page of the newer version in the browser of the system; for a version that
+   * the server asks for, the page that the server names. */
   openUpdate(): void;
   /** The update state has changed. Returns what stops listening. */
   onUpdates(listener: (state: UpdateState) => void): () => void;

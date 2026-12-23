@@ -7,7 +7,7 @@ const conversation = `conversations/${uuid}`;
  * description is either here or in `absentOnPurpose`. */
 const routes: Record<string, RegExp> = {
   GET: new RegExp(
-    `^/(?:me|devices|users(?:/${uuid}/picture/[\\w-]{1,64})?|directory|settings|events|presence|sign-in|account(?:/gravatar)?|calls(?:/current|/${uuid})?|conversations|${conversation}(?:/messages|/attachments/${uuid})?)$`,
+    `^/(?:me|devices|users(?:/${uuid}/picture/[\\w-]{1,64})?|directory|settings|events|presence|sign-in|account(?:/gravatar)?|calls(?:/current|/${uuid})?|conversations|${conversation}(?:/messages|/changes|/threads/${uuid}/replies|/attachments/${uuid})?)$`,
   ),
   POST: new RegExp(
     `^/(?:devices(?:/codes)?|accounts|invitations/check|sign-in/email|account/email(?:/confirmation)?|meetings|calls(?:/seen|/${uuid}/(?:ringing|accept|decline|cancel|hang-up|join))?|conversations|${conversation}/(?:members|messages|attachments|typing))$`,
@@ -33,6 +33,7 @@ export const absentOnPurpose: Record<string, string> = {
   'DELETE /devices/current/notifications/{provider}':
     'Push notifications: the app keeps its own event stream.',
   'POST /calls/{id}/notified': 'Push notifications: the app keeps its own event stream.',
+  'GET /devices/current/news': 'Push notifications: the app keeps its own event stream.',
   'POST /calls/{id}/media-credentials':
     'For programs that connect to the media themselves; the app joins in the meeting page.',
 };

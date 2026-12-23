@@ -22,8 +22,8 @@ const types: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-/** Answers requests of the window: its files from `directory`, and the Client API and the version of
- * the server through the gateway. Nothing outside `directory`, no other host, no other scheme. */
+/** Answers requests of the window: its files from `directory`, and the Client API, the version and the
+ * discovery document of the server through the gateway. Nothing outside `directory`, no other host, no other scheme. */
 export function serveApp(directory: string, gateway: Gateway) {
   const root = resolve(directory);
   return async (request: Request): Promise<Response> => {
@@ -38,6 +38,15 @@ export function serveApp(directory: string, gateway: Gateway) {
         return new Response(null, { status: 403 });
       }
       return gateway.handle(request);
+    }
+    if (url.pathname === '/.well-known/meety-nexus' && request.method === 'GET') {
+      // The discovery document of the selected server, checked, for the client's `discovery()`.
+      const document = await gateway.discovery();
+      return document === null
+        ? new Response(null, { status: 502 })
+        : document === 'absent'
+          ? new Response(null, { status: 404 })
+          : Response.json(document, { headers: { 'Cache-Control': 'no-store' } });
     }
     if (url.pathname === '/version' && request.method === 'GET') {
       // The client asks its own address for the version of the server.

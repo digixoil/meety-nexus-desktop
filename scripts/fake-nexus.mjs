@@ -58,6 +58,20 @@ export function startFakeNexus({ person = me, version = serverVersion, answers =
         response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         return response.end('<!doctype html><title>Meeting</title><p>In the meeting');
       }
+      // The discovery document of a 0.5 server, as Nexus writes it.
+      if (route === 'GET /.well-known/meety-nexus') {
+        return send(response, 200, {
+          format: 1,
+          product: 'meety-nexus',
+          server: { version, commit: '0' },
+          apis: { client: { base: '/api/v1', contract: '0.5', oldest: '0.5' } },
+          clients: {
+            web: { url: 'http://127.0.0.1/' },
+            desktop: { minimum: '0.2.0', downloads: [] },
+          },
+          links: {},
+        });
+      }
       if (route === 'GET /version') {
         return send(response, 200, { product: 'Meety Nexus', version, commit: '0' });
       }

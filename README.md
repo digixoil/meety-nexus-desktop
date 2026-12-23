@@ -36,10 +36,10 @@ settings as its web client, plus what a desktop program can do. The meetings the
 - **Start at login**, close to the tray, diagnostics to copy (without codes or links), and a notice
   when a new version is out. All optional, all off at first except the notice.
 
-Windows and Linux. Made for Meety Nexus 0.4.8 and Meety 0.4.3; calls tried with Meety Nexus 0.4.7. Servers before 0.4.4 work too, without
-pictures, "Connected", new meetings and e-mail; planning needs 0.4.5. A server with notifications for closed
-browsers (0.4.6) needs 0.1.7 or later; creating an account with an invitation needs a server with
-invitations (0.4.7) and 0.1.8 or later; messages need a server with messages (0.4.8) and this version.
+Windows and Linux. Made for Meety Nexus 0.5.0 and Meety 0.4.3. Messages need Meety Nexus 0.5 or later; with a server
+of 0.4 the program says so, and calls keep working. Before a server is chosen, the program asks it whether this
+version fits (its discovery document): a server that needs a newer version is not chosen, and the program names the
+page where the newer version is.
 
 ## Install
 

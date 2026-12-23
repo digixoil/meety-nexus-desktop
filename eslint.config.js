@@ -30,7 +30,19 @@ export default tseslint.config(
     ['electron', 'node:*', '../main/*', '../preload/*'],
     'The window reaches the main process only through window.desktop.',
   ),
-  only('main', ['react*', '@meety-labs/*', '../renderer/*'], 'The main process has no views.'),
+  // The core of the client has no views: its package checks that it imports nothing else.
+  only(
+    'main',
+    [
+      'react*',
+      '@meety-labs/ui',
+      '@meety-labs/ui/*',
+      '@meety-labs/nexus-client/views',
+      '@meety-labs/nexus-client/browser',
+      '../renderer/*',
+    ],
+    'The main process has no views.',
+  ),
   only('preload', ['../main/*', '../renderer/*', 'node:*'], 'Preload holds the bridge only.'),
   only(
     'shared',

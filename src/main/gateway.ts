@@ -1,3 +1,4 @@
+import { contract, isDiscovery, type Discovery } from '@meety-labs/nexus-client/core';
 import type { Meetings } from './meetings.js';
 import type { Profile } from './profile.js';
 import { Answers } from './gateway/answers.js';
@@ -71,6 +72,9 @@ export const defaultLimits: GatewayLimits = {
 };
 
 const longestVersionAnswer = 4096;
+/** The server keeps its discovery document below 16 KiB. */
+const longestDiscovery = 16 * 1024;
+const discoveryPath = '/.well-known/meety-nexus';
 /** Also keeps text of another program at this address out of the diagnostics. */
 const versionPattern = /^\d[0-9A-Za-z.+-]{0,63}$/;
 
@@ -83,13 +87,23 @@ export class Gateway {
   readonly #answers: Answers;
   readonly #busy: Record<Kind, number> = { plain: 0, stream: 0, upload: 0, download: 0 };
   readonly #most: Record<Kind, number>;
+  readonly #client: string | null;
+  readonly #tooOld: () => void;
 
+  /** `client`: this program as `desktop/<version>`, sent as `Nexus-Client` for the server's counts.
+   * `tooOld`: the server has answered `410 client-too-old`. */
   constructor(
     profile: Profile,
     fetcher: typeof fetch,
     limits: GatewayLimits = defaultLimits,
     meetings: Pick<Meetings, 'learned' | 'created'> | null = null,
+    {
+      client = null,
+      tooOld = () => undefined,
+    }: { client?: string | null; tooOld?: () => void } = {},
   ) {
+    this.#client = client === null ? null : `${client} contract=${contract}`;
+    this.#tooOld = tooOld;
     this.#profile = profile;
     this.#fetch = fetcher;
     this.#limits = limits;
@@ -127,6 +141,36 @@ export class Gateway {
       const body: unknown = answer.ok ? JSON.parse(text) : null;
       const version = isRecord(body) ? body.version : null;
       return typeof version === 'string' && versionPattern.test(version) ? version : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The discovery document of `server` (by default the selected one): `absent` for a server from
+   * before it, `null` if the server does not answer like Nexus in time. Public: asked without the
+   * token. */
+  async discovery(
+    server = this.#profile.server,
+    timeout = this.#limits.timeout,
+  ): Promise<Discovery | 'absent' | null> {
+    if (server === null) {
+      return null;
+    }
+    try {
+      const answer = await this.#fetch(`${server}${discoveryPath}`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.any([this.#profile.lifetime, AbortSignal.timeout(timeout)]),
+        redirect: 'error',
+        credentials: 'omit',
+        cache: 'no-store',
+      });
+      if (answer.status === 404) {
+        await answer.body?.cancel().catch(() => undefined);
+        return 'absent';
+      }
+      const text = new TextDecoder().decode(await readLimited(answer.body, longestDiscovery));
+      const body: unknown = answer.ok ? JSON.parse(text) : null;
+      return isDiscovery(body) ? body : null;
     } catch {
       return null;
     }
@@ -186,6 +230,7 @@ export class Gateway {
       }
       const headers = requestHeaders(kind, request, path, sent.body !== null);
       if (token !== null && !anybody) headers.Authorization = `Bearer ${token}`;
+      if (this.#client !== null) headers['Nexus-Client'] = this.#client;
       let upstream: Response;
       try {
         upstream = await this.#fetch(`${server}/api/v1${path}${url.search}`, {
@@ -207,6 +252,10 @@ export class Gateway {
       if (lifetime.aborted) {
         await upstream.body?.cancel().catch(() => undefined);
         return problem(503, 'session-changed');
+      }
+      if (upstream.status === 410) {
+        // Most likely `client-too-old`: the server is newer than this program. It is asked again.
+        this.#tooOld();
       }
 
       const type = upstream.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
@@ -269,7 +318,11 @@ export class Gateway {
     }
     const picture = await this.#pictures.get(path, lifetime, async () => {
       const answer = await this.#fetch(`${server}/api/v1${path}`, {
-        headers: { Accept: pictureTypes.join(', '), Authorization: `Bearer ${token}` },
+        headers: {
+          Accept: pictureTypes.join(', '),
+          Authorization: `Bearer ${token}`,
+          ...(this.#client === null ? {} : { 'Nexus-Client': this.#client }),
+        },
         signal: AbortSignal.any([lifetime, AbortSignal.timeout(this.#limits.timeout)]),
         redirect: 'error',
         credentials: 'omit',

@@ -40,6 +40,7 @@ import { Preferences } from './preferences.js';
 import { Presence } from './presence.js';
 import { Profile, type Vault } from './profile.js';
 import { ScreenPicker } from './screen-picker.js';
+import { judge, refusal, updatePage } from './server-check.js';
 import { runSmoke, smokeProfile, smokeServer, smokeUpdates } from './smoke.js';
 import { releasePage, releasesFeed, Updates } from './updates.js';
 import { upstreamFetch } from './upstream.js';
@@ -258,7 +259,21 @@ async function start() {
       { once: true },
     );
   followSignIn();
-  const gateway = new Gateway(profile, upstreamFetch, defaultLimits, meetings);
+  // What the selected server says about this version: at the start, when a server is chosen, after
+  // the computer slept, and when the server refuses a request as too old (at most once a minute).
+  let lastCheck = 0;
+  const checkServer = async () => {
+    lastCheck = Date.now();
+    const said = await gateway.discovery();
+    if (said !== null) updates.serverSays(judge(said, version));
+  };
+  const gateway = new Gateway(profile, upstreamFetch, defaultLimits, meetings, {
+    client: `desktop/${version}`,
+    tooOld: () => {
+      if (Date.now() - lastCheck > 60_000) void checkServer();
+    },
+  });
+  if (profile.server !== null) void checkServer();
   const own = session.defaultSession;
   // In the smoke, files go to the profile folder and nothing is announced.
   const saved: string[] = [];
@@ -328,12 +343,21 @@ async function start() {
     if (profile.token !== null) {
       return { ok: false, problem: 'Sign out before choosing another server.' };
     }
+    // Before anything is stored: a server that this version does not work with is not chosen.
+    const said = await gateway.discovery(address.origin);
+    const server = said === null ? null : judge(said, version);
+    const refused = server === null ? null : refusal(server);
+    if (refused !== null) {
+      return { ok: false, problem: refused };
+    }
     await profile.selectServer(address.origin);
+    updates.serverSays(server);
     return { ok: true, server: address.origin, code: address.code };
   });
   handle(channels.forgetServer, async (evenSignedIn) => {
     if (profile.token !== null && evenSignedIn !== true) throw new Error('Sign out first.');
     await profile.forgetAll();
+    updates.serverSays(null);
   });
   handle(channels.setPreferences, async (change): Promise<DesktopPreferences> => {
     const asked =
@@ -375,12 +399,18 @@ async function start() {
   handle(channels.cancelMeeting, async () => meetings.cancel());
   handle(channels.checkUpdates, async () => void updates.check());
   handle(channels.openUpdate, async () => {
+    const { server } = updates.state;
+    if (server !== null && (server.verdict === 'update' || server.verdict === 'notice')) {
+      openExternal(updatePage(server));
+      return;
+    }
     const newer = updates.state.version;
     if (newer !== null) openExternal(releasePage(newer));
   });
   powerMonitor.on('resume', () => {
     window?.webContents.send(channels.wake);
     updates.wake();
+    if (profile.server !== null) void checkServer();
   });
 
   window = createMainWindow({

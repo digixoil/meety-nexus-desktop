@@ -216,6 +216,41 @@ describe('the gateway', () => {
     expect(sent).toEqual([]);
   });
 
+  it('names this program and its contract to the server, and reports a refusal as too old', async () => {
+    await profile.signedIn(token);
+    const tooOld = vi.fn();
+    const named = new Gateway(profile, fetcher, defaultLimits, null, {
+      client: 'desktop/0.2.0',
+      tooOld,
+    });
+    answer = () => json({ type: 'urn:meety-nexus:client-too-old' }, 410);
+    await named.handle(new Request(`${app}/conversations/${id}/messages`));
+    expect(header(only(), 'Nexus-Client')).toBe('desktop/0.2.0 contract=0.5');
+    expect(tooOld).toHaveBeenCalledOnce();
+  });
+
+  it('reads the discovery document without the token, and knows servers from before it', async () => {
+    await profile.signedIn(token);
+    const document = {
+      format: 1,
+      product: 'meety-nexus',
+      server: { version: '0.5.0' },
+      apis: { client: { base: '/api/v1', contract: '0.5', oldest: '0.5' } },
+      clients: { web: { url: `${server}/` } },
+      links: {},
+    };
+    answer = () => json(document);
+    expect(await gateway().discovery()).toEqual(document);
+    const one = only();
+    expect(one.url).toBe(`${server}/.well-known/meety-nexus`);
+    expect(header(one, 'Authorization')).toBeUndefined();
+    expect(one.init.redirect).toBe('error');
+    answer = () => new Response(null, { status: 404 });
+    expect(await gateway().discovery('https://old.example.com')).toBe('absent');
+    answer = () => json({ product: 'other' });
+    expect(await gateway().discovery()).toBeNull();
+  });
+
   it('without a sign-in only signing in goes out', async () => {
     const response = await gateway().handle(new Request(`${app}/me`));
     expect(response.status).toBe(401);
