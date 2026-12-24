@@ -1,7 +1,7 @@
 {
   "name": "meety-nexus-desktop",
   "productName": "Meety Nexus Desktop",
-  "version": "0.2.0",
+  "version": "0.2.1-dev",
   "private": true,
   "description": "Desktop client for Meety Nexus",
   "author": "Meety Nexus Desktop contributors",
