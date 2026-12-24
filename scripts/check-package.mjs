@@ -1,12 +1,14 @@
 // Checks a packaged program (the unpacked folder that electron-builder makes next to the installer):
 // what the archive holds, its identity, the fuses, and that the program starts and keeps running
-// with an empty profile. The smoke mode is off in packaged builds, so this start is a real one.
+// with an empty profile and without an error in its main process, started from a copy outside the
+// checkout. The smoke mode is off in packaged builds, so this start is a real one.
 //
 // Usage: node scripts/check-package.mjs release/linux-unpacked | release/win-unpacked
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { builtinModules } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { extractFile, listPackage } from '@electron/asar';
 import { FuseState, FuseV1Options, getCurrentFuseWire } from '@electron/fuses';
 
@@ -22,13 +24,15 @@ const expected = JSON.parse(readFileSync('package.json', 'utf8'));
 const problems = [];
 const fail = (problem) => problems.push(problem);
 
-// What the archive holds: the built program, its icon and its licence texts, nothing else.
+// What the archive holds: the built program, its icon, its licence texts and the client's core, nothing else.
 const allowed = [
   /^build\/(main|preload|renderer|shared)(\/|$)/u,
   /^build$/u,
   /^assets$/u,
   /^assets\/icon\.png$/u,
   /^(LICENSE|NOTICE\.md|package\.json)$/u,
+  // The client's core for the main process (the server check and the gateway), nothing else of it.
+  /^node_modules(\/@meety-labs(\/nexus-client(\/package\.json|\/dist(\/core\.js|\/shared-[\w-]+\.js)?)?)?)?$/u,
 ];
 // The archive lists its paths with the separator of the platform (Windows: "\build\main\…"). The
 // rules compare "build/main/…"; reading a file back needs the path as listed.
@@ -49,11 +53,37 @@ for (const needed of [
   'build/preload/picker.cjs',
   'build/renderer/picker.html',
   'build/renderer/index.html',
+  'node_modules/@meety-labs/nexus-client/package.json',
+  'node_modules/@meety-labs/nexus-client/dist/core.js',
   'assets/icon.png',
   'LICENSE',
   'NOTICE.md',
 ]) {
   if (!entries.includes(needed)) fail(`missing in the archive: ${needed}`);
+}
+
+// Imports of the main process and the preloads: only Node's own modules, Electron, files of the
+// archive and the packages that it holds. A start inside the checkout does not show a
+// missing package, because Node then finds the one in the checkout's node_modules.
+const builtins = new Set(builtinModules);
+for (const entry of entries.filter((name) =>
+  /^build\/(main|preload|shared)\/.*\.(js|cjs|mjs)$/u.test(name),
+)) {
+  const text = extractFile(archive, listed.get(entry)).toString('utf8');
+  const specifiers = [
+    ...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"]+)['"]/gu),
+  ].map((match) => match[1]);
+  for (const specifier of specifiers) {
+    if (specifier.startsWith('.') || specifier === 'electron' || specifier.startsWith('electron/'))
+      continue;
+    if (specifier.startsWith('node:') || builtins.has(specifier.split('/')[0])) continue;
+    const name = specifier
+      .split('/')
+      .slice(0, specifier.startsWith('@') ? 2 : 1)
+      .join('/');
+    if (entries.includes(`node_modules/${name}/package.json`)) continue;
+    fail(`${entry} imports ${specifier}, which the archive does not hold`);
+  }
 }
 
 // Identity.
@@ -101,25 +131,37 @@ if (windows && existsSync(userData)) {
   fail(`a profile exists already at ${userData}; the start needs a computer without one`);
 } else {
   const env = windows ? process.env : { ...process.env, XDG_CONFIG_HOME: profile };
-  const started = spawn(executable, [], { env, stdio: 'ignore' });
+  // A copy outside the checkout: inside it, Node would find a package that the archive lacks in the
+  // checkout's node_modules, and a program that cannot start would pass.
+  const copy = mkdtempSync(join(tmpdir(), 'nexus-desktop-copy-'));
+  cpSync(folder, copy, { recursive: true, verbatimSymlinks: true });
+  const started = spawn(join(copy, basename(executable)), [], {
+    env,
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  // An error in the main process does not end the program: Electron shows it in a dialog and keeps
+  // running, with its profile. It also writes the error, at least on Linux; the import rules above
+  // catch a missing package on every system.
+  let errors = '';
+  started.stderr.on('data', (chunk) => (errors += chunk));
   let exited = null;
   started.on('exit', (code, signal) => (exited = { code, signal }));
   started.on('error', (error) => (exited = { error: error.code ?? error.message }));
   await new Promise((resolve) => setTimeout(resolve, 10_000));
   if (exited) fail(`the program ended after start: ${JSON.stringify(exited)}`);
   else if (!existsSync(userData)) fail(`the program made no profile at ${userData}`);
+  const crash = /error occurred in the main process|Uncaught Exception/u.exec(errors);
+  if (crash)
+    fail(`the main process failed: ${errors.slice(crash.index, crash.index + 300).trim()}`);
   if (!exited) {
     if (windows)
       spawnSync('taskkill', ['/pid', String(started.pid), '/t', '/f'], { timeout: 60_000 });
     else started.kill();
     await new Promise((resolve) => setTimeout(resolve, 2_000));
   }
-  rmSync(windows ? userData : profile, {
-    recursive: true,
-    force: true,
-    maxRetries: 5,
-    retryDelay: 500,
-  });
+  for (const left of [windows ? userData : profile, copy]) {
+    rmSync(left, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  }
 }
 
 if (problems.length > 0) {

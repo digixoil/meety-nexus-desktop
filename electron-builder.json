@@ -8,7 +8,16 @@
     "output": "release",
     "buildResources": "assets"
   },
-  "files": ["build/**", "assets/icon.png", "LICENSE", "NOTICE.md", "!node_modules/**"],
+  "files": [
+    "build/**",
+    "assets/icon.png",
+    "LICENSE",
+    "NOTICE.md",
+    "!node_modules/**",
+    "node_modules/@meety-labs/nexus-client/package.json",
+    "node_modules/@meety-labs/nexus-client/dist/core.js",
+    "node_modules/@meety-labs/nexus-client/dist/shared-*.js"
+  ],
   "asar": true,
   "npmRebuild": false,
   "electronFuses": {

@@ -174,14 +174,17 @@ Settings → Desktop turns it off; "Check now" asks at once.
 user), for the architecture of the machine that builds (x64 or arm64); none is signed. Identity: app id `se.digixoil.meety.nexus.desktop`, executable `meety-nexus-desktop`, user
 data in a folder "Meety Nexus Desktop", invitation scheme `meety-nexus-desktop`.
 
-- The archive (`app.asar`) holds only the built program, its icon and the licence texts; the window's
-  packages are bundled by Vite, the main process needs none.
+- The archive (`app.asar`) holds only the built program, its icon, the licence texts and the core of
+  `@meety-labs/nexus-client` (`package.json`, `dist/core.js` and its chunk), which the main process imports for
+  the server check and the gateway. The window's packages are bundled by Vite.
 - Fuses: no Node through the program (`RunAsNode`, `NODE_OPTIONS`, inspector arguments off), only its
   own archive, whose integrity is checked where Electron supports it (Windows), cookies encrypted, no
   extra rights for `file:`.
-- `scripts/check-package.mjs` checks the unpacked program: the archive's files and identity, no
-  tracking identifiers of the project, the fuses, and a start with an empty profile that keeps
-  running. CI builds and checks the installers of every platform and architecture on each push and
+- `scripts/check-package.mjs` checks the unpacked program: the archive's files and identity, that the
+  main process and the preloads import only Node's modules, Electron and what the archive holds, no
+  tracking identifiers of the project, the fuses, and a start with an empty profile that keeps running
+  without an error in the main process. It starts a copy outside the checkout, where no
+  `node_modules` can stand in for a missing package. CI builds and checks the installers of every platform and architecture on each push and
   keeps them for a week; the install checks below run in CI when started by hand ("Run workflow",
   `install`), for example before a release.
 - `scripts/check-install.mjs` installs version A, starts it, installs B (one patch higher) over it as a
