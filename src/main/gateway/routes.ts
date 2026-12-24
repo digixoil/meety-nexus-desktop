@@ -10,7 +10,7 @@ const routes: Record<string, RegExp> = {
     `^/(?:me|devices|users(?:/${uuid}/picture/[\\w-]{1,64})?|directory|settings|events|presence|sign-in|account(?:/gravatar)?|calls(?:/current|/${uuid})?|conversations|${conversation}(?:/messages|/changes|/threads/${uuid}/replies|/attachments/${uuid})?)$`,
   ),
   POST: new RegExp(
-    `^/(?:devices(?:/codes)?|accounts|invitations/check|sign-in/email|account/email(?:/confirmation)?|meetings|calls(?:/seen|/${uuid}/(?:ringing|accept|decline|cancel|hang-up|join))?|conversations|${conversation}/(?:members|messages|attachments|typing))$`,
+    `^/(?:devices(?:/codes)?|accounts|invitations/check|sign-in/email|account/email(?:/confirmation)?|meetings|calls(?:/seen|/${uuid}/(?:ringing|accept|decline|cancel|hang-up|join|join-elsewhere))?|conversations|${conversation}/(?:members|messages|attachments|typing))$`,
   ),
   PATCH: new RegExp(
     `^/(?:settings|account|devices/${uuid}|${conversation}(?:/members/${uuid}|/messages/${uuid})?)$`,
@@ -53,6 +53,9 @@ export const kindOf = (method: string, path: string): Kind =>
       : method === 'GET' && filePath.test(path)
         ? 'download'
         : 'plain';
+
+/** A request to join the meeting of a call on this device; the call is the first group. */
+export const joinPath = new RegExp(`^/calls/(${uuid})/join$`);
 
 /** Also without a sign-in, and never with the token. */
 export const withoutSignIn = /^\/(?:sign-in(?:\/email)?|invitations\/check)$/;

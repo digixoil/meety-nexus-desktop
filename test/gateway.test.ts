@@ -379,16 +379,38 @@ describe('the gateway', () => {
   it('tells the meetings the link that the server gave for joining', async () => {
     await profile.signedIn(token);
     const learned: unknown[] = [];
+    const current: (string | null)[] = [];
     const joining = new Gateway(profile, fetcher, defaultLimits, {
-      learned: (link, lifetime) => learned.push([link, lifetime.aborted]),
+      learned: (link, lifetime, call) => learned.push([link, lifetime.aborted, call]),
       created: (link) => learned.push(['created', link]),
+      current: (call) => current.push(call),
+      departure: 'closeOrReturn',
     });
-    answer = () => json({ url: 'https://meet.example.com/r/abc' });
+    let asked = '';
+    answer = ({ init }) => {
+      asked = new TextDecoder().decode(init.body as Uint8Array);
+      return json({ url: 'https://meet.example.com/r/abc' });
+    };
     const response = await joining.handle(
       new Request(`${app}/calls/${id}/join`, { method: 'POST' }),
     );
     expect(await response.json()).toEqual({ url: 'https://meet.example.com/r/abc' });
-    expect(learned).toEqual([['https://meet.example.com/r/abc', false]]);
+    expect(learned).toEqual([['https://meet.example.com/r/abc', false, id]]);
+    // Where the meeting opens decides how its page ends.
+    expect(asked).toBe('{"onLeave":"closeOrReturn"}');
+
+    // A personal link for another device is shown, never opened here.
+    answer = () => json({ url: 'https://meet.example.com/r/other', expiresInSeconds: 300 });
+    await joining.handle(new Request(`${app}/calls/${id}/join-elsewhere`, { method: 'POST' }));
+    expect(learned).toHaveLength(1);
+
+    // The answers about calls say which call is ready now.
+    const ready = { id, state: 'ready' };
+    answer = () => json({ revision: 3, settingsVersion: 1, current: ready });
+    await joining.handle(new Request(`${app}/calls/current`));
+    answer = () => json({ revision: 4, settingsVersion: 1, current: null, call: ready });
+    await joining.handle(new Request(`${app}/calls/${id}/hang-up`, { method: 'POST' }));
+    expect(current).toEqual([id, null]);
     answer = () => json({ type: 'urn:meety-nexus:call-not-ready' }, 409);
     await joining.handle(new Request(`${app}/calls/${id}/join`, { method: 'POST' }));
     expect(learned).toHaveLength(1);

@@ -39,8 +39,9 @@ export class MeetingWindow {
   /** What the person has just chosen to share, for the one request that asked. */
   #chosen: DesktopCapturerSource | null = null;
   #origin: string | null = null;
-  /** Without what the link says about opening: that part is new in every answer of the server. */
-  #meeting: string | null = null;
+  /** The call whose meeting is open; `null` for a meeting without a call. The link is no name for
+   * it: the links of all meetings differ only in the part after `#`, which is never kept. */
+  #call: string | null = null;
 
   constructor({
     icon,
@@ -91,11 +92,12 @@ export class MeetingWindow {
     return this.#window;
   }
 
-  /** Opens the meeting in front. The same one again only comes to the front; another one takes the
-   * place of the former, because a user has one call at a time. */
-  open(link: string) {
-    const { origin, pathname } = new URL(link);
-    if (this.#meeting === origin + pathname && this.show()) return;
+  /** Opens the meeting of `call` in front. The same call again only comes to the front: a new link
+   * would be a second connection. Another call, or a meeting without a call, takes the place of the
+   * former, because a user has one call at a time. */
+  open(link: string, call: string | null) {
+    const { origin } = new URL(link);
+    if (call !== null && this.#call === call && this.show()) return;
     this.#window?.destroy();
     const window = new BrowserWindow({
       width: 1100,
@@ -123,12 +125,12 @@ export class MeetingWindow {
     });
     this.#window = window;
     this.#origin = origin;
-    this.#meeting = origin + pathname;
+    this.#call = call;
     window.on('closed', () => {
       if (this.#window === window) {
         this.#window = null;
         this.#origin = null;
-        this.#meeting = null;
+        this.#call = null;
       }
     });
     const contents = window.webContents;
@@ -155,6 +157,11 @@ export class MeetingWindow {
     });
     contents.on('render-process-gone', () => window.destroy());
     window.loadURL(link).catch(() => undefined); // handled by `did-fail-load`
+  }
+
+  /** The meeting of a call that is no longer the ready one closes. One without a call stays. */
+  keepOnly(call: string | null) {
+    if (this.#window !== null && this.#call !== null && this.#call !== call) this.#window.destroy();
   }
 
   show() {

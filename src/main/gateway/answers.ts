@@ -2,17 +2,18 @@ import type { Meetings } from '../meetings.js';
 import type { Profile } from '../profile.js';
 import type { SignInTokens } from './bodies.js';
 import { isRecord, namespace, problem, typeOf } from './problems.js';
+import { joinPath } from './routes.js';
 
 /** An answer of the server in JSON for the window, after what the main process learns from it: a
  * token, a sign-out, the link of a meeting. */
 export class Answers {
   readonly #profile: Profile;
-  readonly #meetings: Pick<Meetings, 'learned' | 'created'> | null;
+  readonly #meetings: Pick<Meetings, 'learned' | 'created' | 'current'> | null;
   readonly #tokens: SignInTokens;
 
   constructor(
     profile: Profile,
-    meetings: Pick<Meetings, 'learned' | 'created'> | null,
+    meetings: Pick<Meetings, 'learned' | 'created' | 'current'> | null,
     tokens: SignInTokens,
   ) {
     this.#profile = profile;
@@ -72,9 +73,19 @@ export class Answers {
       }
       return Response.json(rest, { status: 201, headers });
     }
-    if (upstream.status === 200 && path.endsWith('/join') && isRecord(answer)) {
+    const call = joinPath.exec(path)?.[1];
+    if (upstream.status === 200 && call !== undefined && isRecord(answer)) {
       // The window shows the link; the main process opens it (meetings.ts).
-      this.#meetings?.learned(answer.url, lifetime);
+      this.#meetings?.learned(answer.url, lifetime, call);
+    }
+    // What is true now, with the answers about calls: a meeting of another call is over.
+    if (path.startsWith('/calls') && isRecord(answer) && 'current' in answer) {
+      const { current } = answer;
+      this.#meetings?.current(
+        isRecord(current) && current.state === 'ready' && typeof current.id === 'string'
+          ? current.id
+          : null,
+      );
     }
     if (upstream.status === 201 && path === '/meetings' && isRecord(answer)) {
       this.#meetings?.created(answer.url, lifetime);

@@ -1,6 +1,7 @@
 import { isMeetingLink, Meetings } from '../src/main/meetings.js';
 
 const link = 'https://meet.example.com/r/abc?t=secret';
+const call = '11111111-1111-4111-8111-111111111111';
 
 function setup() {
   const opened: string[] = [];
@@ -32,10 +33,10 @@ describe('meetings', () => {
   it('opens by itself after a call or accept on this device', () => {
     const { meetings, opened } = setup();
     meetings.expect();
-    meetings.learned(link, new AbortController().signal);
+    meetings.learned(link, new AbortController().signal, call);
     expect(opened).toEqual([link]);
     // Once: the next answer with the same link (the client asks again) opens nothing more.
-    meetings.learned(link, new AbortController().signal);
+    meetings.learned(link, new AbortController().signal, call);
     expect(opened).toEqual([link]);
   });
 
@@ -43,7 +44,7 @@ describe('meetings', () => {
     const { meetings, opened, later } = setup();
     meetings.expect();
     later(60_001);
-    meetings.learned(link, new AbortController().signal);
+    meetings.learned(link, new AbortController().signal, call);
     expect(opened).toEqual([]);
     expect(meetings.request(link)).toBe(true);
     expect(opened).toEqual([link]);
@@ -53,14 +54,14 @@ describe('meetings', () => {
     const { meetings, opened } = setup();
     meetings.expect();
     meetings.cancel();
-    meetings.learned(link, new AbortController().signal);
+    meetings.learned(link, new AbortController().signal, call);
     expect(opened).toEqual([]);
   });
 
   it('the window cannot open other addresses', () => {
     const { meetings, opened } = setup();
     expect(meetings.request('https://evil.example.com/')).toBe(false);
-    meetings.learned('javascript:alert(1)', new AbortController().signal);
+    meetings.learned('javascript:alert(1)', new AbortController().signal, call);
     expect(meetings.request('javascript:alert(1)')).toBe(false);
     expect(opened).toEqual([]);
   });
@@ -68,11 +69,11 @@ describe('meetings', () => {
   it('a link is forgotten when its sign-in ends', () => {
     const { meetings, opened } = setup();
     const lifetime = new AbortController();
-    meetings.learned(link, lifetime.signal);
+    meetings.learned(link, lifetime.signal, call);
     lifetime.abort();
     expect(meetings.request(link)).toBe(false);
     meetings.expect();
-    meetings.learned(link, lifetime.signal);
+    meetings.learned(link, lifetime.signal, call);
     expect(opened).toEqual([]);
   });
 
@@ -83,7 +84,7 @@ describe('meetings', () => {
     meetings.expect();
     meetings.created(created, lifetime);
     expect(opened).toEqual([]);
-    meetings.learned(link, lifetime);
+    meetings.learned(link, lifetime, call);
     expect(opened).toEqual([link]);
     expect(meetings.request(created)).toBe(true);
     expect(meetings.request(link)).toBe(true);
@@ -94,9 +95,31 @@ describe('meetings', () => {
     const { meetings } = setup();
     const lifetime = new AbortController().signal;
     const next = 'https://meet.example.com/r/next';
-    meetings.learned(link, lifetime);
-    meetings.learned(next, lifetime);
+    meetings.learned(link, lifetime, call);
+    meetings.learned(next, lifetime, call);
     expect(meetings.request(link)).toBe(false);
     expect(meetings.request(next)).toBe(true);
+  });
+
+  it('a meeting opens as the meeting of its call; another call being ready forgets it', () => {
+    const calls: (string | null)[] = [];
+    const kept: (string | null)[] = [];
+    const meetings = new Meetings((_link, of) => calls.push(of), undefined, undefined, {
+      keepOnly: (ready) => kept.push(ready),
+      departure: () => 'closeOrReturn',
+    });
+    const lifetime = new AbortController().signal;
+    meetings.learned(link, lifetime, call);
+    meetings.created('https://meet.example.com/r/new', lifetime);
+    expect(meetings.request(link)).toBe(true);
+    expect(meetings.request('https://meet.example.com/r/new')).toBe(true);
+    expect(calls).toEqual([call, null]);
+    expect(meetings.departure).toBe('closeOrReturn');
+
+    meetings.current(call);
+    expect(meetings.request(link)).toBe(true);
+    meetings.current(null);
+    expect(kept).toEqual([call, null]);
+    expect(meetings.request(link)).toBe(false);
   });
 });

@@ -397,8 +397,11 @@ async function updateCheck(window: BrowserWindow, fixture: SmokeFixture) {
   };
 }
 
+/** A call for the meeting window; the window is chosen by it, not by the link. */
+const smokeCall = '00000000-0000-4000-8000-000000000001';
+
 interface MeetingParts {
-  openMeeting: (link: string) => void;
+  openMeeting: (link: string, call: string | null) => void;
   meetingWindow: MeetingWindow;
   picker: ScreenPicker;
 }
@@ -423,7 +426,7 @@ async function meetingCheck(
 ) {
   const before = fixture.opened().length;
   await main.webContents.executeJavaScript('window.desktop.setPreferences({ meetingsHere: true })');
-  openMeeting(page);
+  openMeeting(page, smokeCall);
   const window = await until('the window of the meeting', () => meetingWindow.window);
   const contents = window.webContents;
   if (contents.isLoading()) {
@@ -438,8 +441,8 @@ async function meetingCheck(
     .map((name) => navigator.permissions.query({ name }).then(({ state }) => state)))
     .then((states) => states.join())`);
   const floating = await run('typeof documentPictureInPicture');
-  // The same meeting again: the window stays.
-  openMeeting(`${page}?launch=again`);
+  // The same call again, with a new link: the window stays.
+  openMeeting(`${page}?launch=again`, smokeCall);
   const same = meetingWindow.window === window;
 
   // Sharing: refused when the person cancels, otherwise the chosen source.

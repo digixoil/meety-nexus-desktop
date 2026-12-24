@@ -68,6 +68,7 @@ const requests: Record<
   act: (api) =>
     Promise.all((Object.keys(actions) as CallAction[]).map((action) => api.act(id, action))),
   join: (api) => api.join(id),
+  joinElsewhere: (api) => api.joinElsewhere(id),
   events: (api) => api.events(id, new AbortController().signal),
   conversations: (api) => api.conversations('next-page'),
   conversation: (api) => api.conversation(id),

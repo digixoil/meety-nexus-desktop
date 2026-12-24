@@ -14,6 +14,7 @@ import { isRecord, problem } from './gateway/problems.js';
 import { fileAnswer, relay, streamAnswer } from './gateway/relay.js';
 import {
   allowed,
+  joinPath,
   kindOf,
   signIns,
   userPicture,
@@ -85,6 +86,7 @@ export class Gateway {
   readonly #pictures: Pictures;
   readonly #tokens = new SignInTokens();
   readonly #answers: Answers;
+  readonly #meetings: Pick<Meetings, 'departure'> | null;
   readonly #busy: Record<Kind, number> = { plain: 0, stream: 0, upload: 0, download: 0 };
   readonly #most: Record<Kind, number>;
   readonly #client: string | null;
@@ -96,7 +98,7 @@ export class Gateway {
     profile: Profile,
     fetcher: typeof fetch,
     limits: GatewayLimits = defaultLimits,
-    meetings: Pick<Meetings, 'learned' | 'created'> | null = null,
+    meetings: Pick<Meetings, 'learned' | 'created' | 'current' | 'departure'> | null = null,
     {
       client = null,
       tooOld = () => undefined,
@@ -108,6 +110,7 @@ export class Gateway {
     this.#fetch = fetcher;
     this.#limits = limits;
     this.#answers = new Answers(profile, meetings, this.#tokens);
+    this.#meetings = meetings;
     this.#pictures = new Pictures(limits.pictures, limits.pictureRequests);
     this.#most = {
       plain: limits.requests,
@@ -214,7 +217,7 @@ export class Gateway {
       timer = setTimeout(() => late.abort(), ms);
     };
     try {
-      const sent = await requestBody(
+      let sent = await requestBody(
         kind,
         request,
         path,
@@ -224,6 +227,14 @@ export class Gateway {
       );
       if (sent instanceof Response) {
         return sent;
+      }
+      if (method === 'POST' && joinPath.test(path) && this.#meetings !== null) {
+        // Only the main process knows where the meeting opens, so it says how its page ends.
+        const onLeave = this.#meetings.departure;
+        sent = {
+          body: new TextEncoder().encode(JSON.stringify({ onLeave })),
+          tooLarge: () => false,
+        };
       }
       if (kind !== 'upload' || !sent.body) {
         deadline(path === '/meetings' ? this.#limits.meetingTimeout : this.#limits.timeout);

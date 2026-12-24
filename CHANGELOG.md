@@ -18,8 +18,15 @@ shows no messages with such a server.
 - The program names itself to the server (`Nexus-Client: desktop/<version>`), for the server's counts. Nothing else
   is sent with it.
 
+- **Join from another device:** in a call, a personal link for another browser as text and QR code, valid for 5
+  minutes. **Join here** joins a call that another device of the user took; the meeting then starts with camera,
+  microphone and sound off.
+
 ### Changed
 
+- The meeting window belongs to its call: the same call comes to the front, another call takes its place, and the
+  window closes when the call ends. Leaving a meeting in the browser goes back to the server's web client.
+- "End call" instead of "Hang up"; it ends the meeting for both.
 - The client of Meety Nexus 0.5.0: messages, replies of threads and changes come on their own routes, and an edit
   names the revision that it began from; if somebody changed the message meanwhile, the program shows the new text and
   keeps the draft. The gateway passes the new routes and leaves out the one of push (`/devices/current/news`).

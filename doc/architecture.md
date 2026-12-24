@@ -116,8 +116,12 @@ It shows a page from a server, so it shares nothing with the program (`meeting-w
   allowed, for that origin only. Everything else is refused.
 - Electron has no question for what to share, so the program asks in a small window of its own
   (`screen-picker.ts`, `picker.html`) with a bridge of two calls. On Wayland the system asks.
-- One window, because a user has one call at a time: the same meeting comes to the front, another one
-  takes its place.
+- One window, because a user has one call at a time. It is chosen by the call, never by the link
+  (the links of all meetings differ only after `#`, which is never kept): the same call comes to the
+  front, another call or a meeting without a call takes its place, and it closes when the server says
+  that its call is no longer the ready one.
+- The gateway tells the server how the meeting's page ends: `close` in this window, `closeOrReturn` in
+  the browser of the system, which then goes back to the server's web client.
 - Closing it leaves the meeting, and "Leave" closes it. While the call runs, "Open meeting" brings
   it back.
 - If the page cannot be reached, the link opens in the browser.

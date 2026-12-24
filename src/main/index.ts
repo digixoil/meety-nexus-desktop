@@ -231,9 +231,9 @@ async function start() {
     openInBrowser: openExternal,
   });
   meetingWindow = ownWindow;
-  const openMeeting = (link: string) => {
+  const openMeeting = (link: string, call: string | null) => {
     if (preferences.current.meetingsHere) {
-      ownWindow.open(link);
+      ownWindow.open(link, call);
     } else if (smoke) {
       opened.push(link);
     } else {
@@ -245,7 +245,10 @@ async function start() {
       );
     }
   };
-  const meetings = new Meetings(openMeeting);
+  const meetings = new Meetings(openMeeting, undefined, undefined, {
+    keepOnly: (call) => ownWindow.keepOnly(call),
+    departure: () => (preferences.current.meetingsHere ? 'close' : 'closeOrReturn'),
+  });
   const fileWindows = new FileWindows(icon);
   // Signed out: nothing of the meetings stays. Files shown were of the sign-in that ended.
   const followSignIn = () =>
