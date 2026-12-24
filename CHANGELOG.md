@@ -6,8 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
-Made for Meety Nexus 0.5.0, whose messages work in a new way: messages need a server of 0.5 or later. Desktop 0.1.x
-shows no messages with such a server.
+## [0.2.0] - 2026-12-24
+
+Made for Meety Nexus 0.5.0 and Meety 0.5.0: messages work in a new way, and a call's meeting belongs to the call.
+It needs a server of 0.5 or later; Desktop 0.1.x shows no messages with such a server.
 
 ### Added
 
