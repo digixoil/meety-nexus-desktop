@@ -8,6 +8,8 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- A late answer of the server about an older state of the call no longer closes the meeting window of a call that
+  is ready, nor brings back a call that has ended: the program follows only newer revisions within a sign-in.
 - With the program in the tray or behind other windows, new messages no longer count as read: the user's other
   devices are woken by Web Push, and the program shows a notification. Takes effect with the client of Meety Nexus
   0.5.1.

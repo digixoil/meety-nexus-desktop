@@ -79,12 +79,19 @@ export class Answers {
       this.#meetings?.learned(answer.url, lifetime, call);
     }
     // What is true now, with the answers about calls: a meeting of another call is over.
-    if (path.startsWith('/calls') && isRecord(answer) && 'current' in answer) {
-      const { current } = answer;
+    if (
+      path.startsWith('/calls') &&
+      isRecord(answer) &&
+      'current' in answer &&
+      typeof answer.revision === 'number'
+    ) {
+      const { current, revision } = answer;
       this.#meetings?.current(
         isRecord(current) && current.state === 'ready' && typeof current.id === 'string'
           ? current.id
           : null,
+        revision,
+        lifetime,
       );
     }
     if (upstream.status === 201 && path === '/meetings' && isRecord(answer)) {

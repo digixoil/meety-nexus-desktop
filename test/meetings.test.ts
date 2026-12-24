@@ -116,10 +116,45 @@ describe('meetings', () => {
     expect(calls).toEqual([call, null]);
     expect(meetings.departure).toBe('closeOrReturn');
 
-    meetings.current(call);
+    meetings.current(call, 1, lifetime);
     expect(meetings.request(link)).toBe(true);
-    meetings.current(null);
+    meetings.current(null, 2, lifetime);
     expect(kept).toEqual([call, null]);
     expect(meetings.request(link)).toBe(false);
+  });
+
+  it('follows only newer answers within a sign-in: a late older one closes and opens nothing', () => {
+    const kept: (string | null)[] = [];
+    const opened: (string | null)[] = [];
+    const meetings = new Meetings((_link, of) => opened.push(of), undefined, undefined, {
+      keepOnly: (ready) => kept.push(ready),
+    });
+    const lifetime = new AbortController().signal;
+    meetings.current(call, 4, lifetime); // Ready.
+    meetings.current(null, 3, lifetime); // Late: still provisioning at 3.
+    expect(kept).toEqual([call]);
+    meetings.current(call, 4, lifetime); // The same again changes nothing new.
+    meetings.current(null, 5, lifetime); // A real end.
+    expect(kept).toEqual([call, call, null]);
+
+    // A late join of the call that has ended: no link, nothing opens.
+    meetings.expect();
+    meetings.learned(link, lifetime, call);
+    expect(opened).toEqual([]);
+    expect(meetings.request(link)).toBe(false);
+
+    // A new sign-in begins again, whatever revision it starts with.
+    const next = new AbortController().signal;
+    meetings.current('other', 1, next);
+    expect(kept).toEqual([call, call, null, 'other']);
+  });
+
+  it('a join answered before any answer about the ready call opens as before', () => {
+    const opened: (string | null)[] = [];
+    const meetings = new Meetings((_link, of) => opened.push(of));
+    const lifetime = new AbortController().signal;
+    meetings.expect();
+    meetings.learned(link, lifetime, call);
+    expect(opened).toEqual([call]);
   });
 });

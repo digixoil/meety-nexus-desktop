@@ -48,6 +48,9 @@ export class Meetings {
   #ofCall: Known | null = null;
   #created: Known | null = null;
   #expectedUntil = 0;
+  /** What the server last said about the ready call, within one sign-in (its lifetime): answers come back out of
+   * order, and only a newer revision may change what is open. `ready` is `undefined` until the first answer. */
+  #said: { lifetime: AbortSignal; revision: number; ready: string | null | undefined } | null = null;
 
   /** @param waiting Milliseconds after a call or an accept in which the meeting opens by itself. */
   constructor(
@@ -68,10 +71,23 @@ export class Meetings {
     return this.#departure();
   }
 
-  /** The server has said which call is ready now (`null`: none). */
-  current(call: string | null) {
+  /** The server has said which call is ready now (`null`: none), at `revision` of the user's calls. An answer older
+   * than one already followed in this sign-in changes nothing: a late answer must not close a meeting that runs, nor
+   * bring back a previous call. */
+  current(call: string | null, revision: number, lifetime: AbortSignal) {
+    const said = this.#saidIn(lifetime);
+    if (revision < said.revision) return;
+    said.revision = revision;
+    said.ready = call;
     if (this.#ofCall !== null && this.#ofCall.call !== call) this.#ofCall = null;
     this.#keepOnly(call);
+  }
+
+  #saidIn(lifetime: AbortSignal) {
+    if (this.#said?.lifetime !== lifetime) {
+      this.#said = { lifetime, revision: -1, ready: undefined };
+    }
+    return this.#said;
   }
 
   /** The person has just called or accepted on this device: the meeting opens as soon as its link
@@ -88,6 +104,11 @@ export class Meetings {
    * next one, until the call is no longer the ready one, or until `lifetime` ends. */
   learned(link: unknown, lifetime: AbortSignal, call: string) {
     if (!isMeetingLink(link) || lifetime.aborted) {
+      return;
+    }
+    // A late answer for a call that is no longer the ready one: its meeting is over for this program.
+    const { ready } = this.#saidIn(lifetime);
+    if (ready !== undefined && ready !== call) {
       return;
     }
     this.#ofCall = { link, lifetime, call };
