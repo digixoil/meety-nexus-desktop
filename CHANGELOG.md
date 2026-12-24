@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- With the program in the tray or behind other windows, new messages no longer count as read: the user's other
+  devices are woken by Web Push, and the program shows a notification. Takes effect with the client of Meety Nexus
+  0.5.1.
 - **Copy link** and **Copy** work again: the program's own pages may write to the clipboard.
 
 ## [0.2.0] - 2026-12-24

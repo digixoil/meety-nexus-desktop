@@ -1,6 +1,7 @@
 import type { Platform } from '@meety-labs/nexus-client/core';
 import { BrowserNotifications, BrowserSound } from '@meety-labs/nexus-client/browser';
 import type { DesktopBridge } from '../shared/bridge';
+import { isSeen, onSeen } from './seen';
 import { thumbnail } from './thumbnail';
 
 /** The place the communication client runs in: one window of the program. The main process
@@ -10,6 +11,8 @@ export function desktopPlatform(bridge: DesktopBridge, deviceName: string) {
   const codeListeners = new Set<(code: string) => void>();
 
   const platform: Platform = {
+    // Spread: client versions before `isSeen` take the page as read whenever it is visible, also in the tray.
+    ...{ isSeen, onSeen },
     deviceName,
     isVisible: () => document.visibilityState === 'visible',
     onVisible: (listener) => {
