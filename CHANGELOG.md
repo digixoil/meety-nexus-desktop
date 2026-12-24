@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Copy link** and **Copy** work again: the program's own pages may write to the clipboard.
+
 ## [0.2.0] - 2026-12-24
 
 Made for Meety Nexus 0.5.0 and Meety 0.5.0: messages work in a new way, and a call's meeting belongs to the call.

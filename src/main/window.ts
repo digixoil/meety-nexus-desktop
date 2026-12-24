@@ -2,23 +2,28 @@ import { BrowserWindow, type DownloadItem, type Event, type Session } from 'elec
 import { isAppAddress } from '../shared/bridge.js';
 import { fileAddress } from './attachments.js';
 
+/** What the program's own pages need. Everything else is refused. */
+const granted = new Set([
+  'notifications',
+  'clipboard-sanitized-write', // "Copy link", "Copy"
+]);
+
+/** Whether a page may have `permission`: only the program's own pages. */
+export function mayUseOwn(permission: string, from: string | undefined) {
+  return granted.has(permission) && isAppAddress(from);
+}
+
 /** Only the program's own pages may run in its windows: no other address, no new windows, no
- * webviews. Of all permissions only notifications, and only for the own pages. `download` decides
+ * webviews. Of all permissions only those above, and only for the own pages. `download` decides
  * about downloads (downloads.ts); without it there are none. */
 export function protectSession(
   session: Session,
   download: (event: Event, item: DownloadItem) => void = (event) => event.preventDefault(),
 ) {
   session.setPermissionRequestHandler((contents, permission, decide, details) =>
-    decide(
-      permission === 'notifications' &&
-        isAppAddress(details.requestingUrl) &&
-        isAppAddress(contents.getURL()),
-    ),
+    decide(mayUseOwn(permission, details.requestingUrl) && isAppAddress(contents.getURL())),
   );
-  session.setPermissionCheckHandler(
-    (_contents, permission, origin) => permission === 'notifications' && isAppAddress(origin),
-  );
+  session.setPermissionCheckHandler((_contents, permission, origin) => mayUseOwn(permission, origin));
   session.on('will-download', download);
 }
 
