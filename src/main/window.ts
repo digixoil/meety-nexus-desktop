@@ -23,7 +23,9 @@ export function protectSession(
   session.setPermissionRequestHandler((contents, permission, decide, details) =>
     decide(mayUseOwn(permission, details.requestingUrl) && isAppAddress(contents.getURL())),
   );
-  session.setPermissionCheckHandler((_contents, permission, origin) => mayUseOwn(permission, origin));
+  session.setPermissionCheckHandler((_contents, permission, origin) =>
+    mayUseOwn(permission, origin),
+  );
   session.on('will-download', download);
 }
 

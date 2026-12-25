@@ -4,7 +4,7 @@ vi.mock('electron', () => ({ BrowserWindow: {} }));
 
 const own = 'nexus-app://app/';
 
-describe('the program\'s own pages', () => {
+describe("the program's own pages", () => {
   it.each([
     ['notifications', own, true],
     ['clipboard-sanitized-write', `${own}index.html`, true],

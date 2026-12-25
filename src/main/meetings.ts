@@ -50,7 +50,8 @@ export class Meetings {
   #expectedUntil = 0;
   /** What the server last said about the ready call, within one sign-in (its lifetime): answers come back out of
    * order, and only a newer revision may change what is open. `ready` is `undefined` until the first answer. */
-  #said: { lifetime: AbortSignal; revision: number; ready: string | null | undefined } | null = null;
+  #said: { lifetime: AbortSignal; revision: number; ready: string | null | undefined } | null =
+    null;
 
   /** @param waiting Milliseconds after a call or an accept in which the meeting opens by itself. */
   constructor(
