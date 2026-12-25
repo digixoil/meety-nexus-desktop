@@ -36,7 +36,7 @@ settings as its web client, plus what a desktop program can do. The meetings the
 - **Start at login**, close to the tray, diagnostics to copy (without codes or links), and a notice
   when a new version is out. All optional, all off at first except the notice.
 
-Windows and Linux. Made for Meety Nexus 0.5.0 and Meety 0.5.0; it needs Meety Nexus 0.5 or later, and says so
+Windows and Linux. Made for Meety Nexus 0.5.1 and Meety 0.5.1; it needs Meety Nexus 0.5 or later, and says so
 with an older server. Before a server is chosen, the program asks it whether this
 version fits (its discovery document): a server that needs a newer version is not chosen, and the program names the
 page where the newer version is.

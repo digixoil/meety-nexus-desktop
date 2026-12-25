@@ -6,13 +6,25 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-25
+
+Made for Meety Nexus 0.5.1 and Meety 0.5.1, with the communication client of Nexus 0.5.1. It needs a server of 0.5 or
+later, as before; renewed meeting links and the message for a full meeting take effect with a server of 0.5.1.
+
+### Changed
+
+- The communication client of Meety Nexus 0.5.1: edits that keep their draft and no longer overwrite another device's
+  change, the link of **Open meeting** renewed before it expires, and "The meeting is full. Waiting for a place."
+  instead of an outage.
+- UI library 0.8.0: on a touch screen two buttons for attaching (photos and videos, files), **Retry** for a picture or
+  video that did not load, and large pictures shown whole in the viewer.
+
 ### Fixed
 
 - A late answer of the server about an older state of the call no longer closes the meeting window of a call that
   is ready, nor brings back a call that has ended: the program follows only newer revisions within a sign-in.
 - With the program in the tray or behind other windows, new messages no longer count as read: the user's other
-  devices are woken by Web Push, and the program shows a notification. Takes effect with the client of Meety Nexus
-  0.5.1.
+  devices are woken by Web Push, and the program shows a notification.
 - **Copy link** and **Copy** work again: the program's own pages may write to the clipboard.
 
 ## [0.2.0] - 2026-12-24
