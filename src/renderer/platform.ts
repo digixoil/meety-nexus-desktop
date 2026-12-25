@@ -11,8 +11,9 @@ export function desktopPlatform(bridge: DesktopBridge, deviceName: string) {
   const codeListeners = new Set<(code: string) => void>();
 
   const platform: Platform = {
-    // Spread: client versions before `isSeen` take the page as read whenever it is visible, also in the tray.
-    ...{ isSeen, onSeen },
+    // Read only with the focus: with background throttling off the window is "visible" also in the tray.
+    isSeen,
+    onSeen,
     deviceName,
     isVisible: () => document.visibilityState === 'visible',
     onVisible: (listener) => {
